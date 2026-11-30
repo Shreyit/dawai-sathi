@@ -19,3 +19,7 @@ Captured the [portal screenshot](../raw/round-2-submission-screenshot.md) and up
 Added `src/style.css` and updated `offerFallback` in `src/main.js` to speak the selected medicine and the **Confirm taken** instruction. `npm run build` passes, `npm run test:e2e` passes 24 of 24 headless Chromium checks, and `npm test` passes 6 of 6 unit tests. `npm test` is scoped to `test/brain.test.js` so it no longer picks up the browser runner. See [Evaluation](evaluation.md) for coverage.
 
 Recorded the passed Round 2 deadline and pending GitHub push, final video, and PDF deck in [Current work](status.md). Added a [90-second demo script](demo-script.md).
+
+## 2026-12-01 — GitHub push
+
+Pushed the prototype, tests, and wiki to [Shreyit/dawai-sathi](https://github.com/Shreyit/dawai-sathi) on `main` as commit 9d8f949. The demo video and PDF pitch deck remain pending.
