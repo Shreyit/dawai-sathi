@@ -15,6 +15,8 @@ const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch
 const schedule = '#schedule-rows [data-dose]'
 const feed = '#activity-feed .feed-row'
 const fallback = '#confirm-fallback'
+const tourKey = 'dawai-saathi.tour'
+const tour = '#tour'
 
 async function expectText(locator, expected) {
   const actual = (await locator.innerText()).trim()
@@ -395,12 +397,156 @@ for (const [name, viewport] of [['desktop', desktop], ['mobile', mobile]]) {
   }, { viewport })
 }
 
+async function expectTourStep(page, step) {
+  await page.locator(`${tour}:modal`).waitFor({ state: 'visible', timeout: 2000 })
+  await page.waitForFunction(
+    expected => document.querySelector('#tour-step')?.textContent.trim() === expected,
+    `${step} of 7`,
+    { timeout: 2000 },
+  )
+}
+
+async function expectTourDone(page) {
+  await page.locator(tour).waitFor({ state: 'hidden' })
+  assert.equal(await page.locator(tour).evaluate(dialog => dialog.open), false, 'Tour dialog is closed')
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), tourKey), 'done')
+}
+
+async function expectNoAutoTour(page) {
+  await assert.rejects(
+    page.locator(`${tour}[open]`).waitFor({ state: 'attached', timeout: 2100 }),
+    { name: 'TimeoutError' },
+    'A completed tour should stay closed throughout the first-visit window',
+  )
+}
+
+const firstVisit = { firstVisitTour: true, reducedMotion: 'no-preference' }
+
+check('First visit opens the modal tour, Back works, and finishing persists across reload', async page => {
+  const dialog = page.locator(tour)
+  const back = dialog.getByRole('button', { name: 'Back', exact: true })
+  await expectTourStep(page, 1)
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), tourKey), null)
+  assert.ok(await back.isDisabled())
+  for (const id of ['#tour-title', '#tour-text']) {
+    assert.ok((await dialog.locator(id).innerText()).trim(), `${id} has content`)
+  }
+  for (const id of ['#tour-spotlight', '#tour-mascot']) {
+    assert.equal(await page.locator(id).count(), 1, `${id} exists`)
+  }
+  for (let step = 2; step <= 7; step++) {
+    await dialog.getByRole('button', { name: 'Next', exact: true }).click()
+    await expectTourStep(page, step)
+  }
+  await expectText(dialog.locator('#tour-next'), 'Start using')
+  await back.click()
+  await expectTourStep(page, 6)
+  await dialog.getByRole('button', { name: 'Next', exact: true }).click()
+  await expectTourStep(page, 7)
+  await dialog.getByRole('button', { name: 'Start using', exact: true }).click()
+  await expectTourDone(page)
+  await page.reload()
+  await expectNoAutoTour(page)
+  await expectTourDone(page)
+}, firstVisit)
+
+check('Skip tour closes the first-visit modal and saves completion', async page => {
+  await expectTourStep(page, 1)
+  await page.locator(tour).getByRole('button', { name: 'Skip tour', exact: true }).click()
+  await expectTourDone(page)
+}, firstVisit)
+
+check('Escape skips the first-visit tour and saves completion', async page => {
+  await expectTourStep(page, 1)
+  await page.keyboard.press('Escape')
+  await expectTourDone(page)
+}, firstVisit)
+
+check('Top-bar replay and quick action reopen at step 1 after completion', async page => {
+  const replay = page.locator('#tour-replay')
+  assert.equal(await replay.getAttribute('aria-label'), 'Show me around')
+  await replay.click()
+  await expectTourStep(page, 1)
+  await page.locator('#tour-next').click()
+  await expectTourStep(page, 2)
+  await page.locator('#tour-skip').click()
+  await expectTourDone(page)
+  await page.locator('#open-commands').click()
+  await page.locator('#commands').getByRole('button', { name: 'Show me around', exact: true }).click()
+  await expectTourStep(page, 1)
+  await page.locator('#tour-skip').click()
+  await expectTourDone(page)
+})
+
+check('Resetting demo data preserves tour completion', async page => {
+  await page.locator('#reset-open').click()
+  await page.locator('#reset-confirm').click()
+  await expectTourDone(page)
+  await page.reload()
+  await expectNoAutoTour(page)
+})
+
+check('Mobile tour card stays within 390×844 with no horizontal overflow at every step', async page => {
+  for (let step = 1; step <= 7; step++) {
+    await expectTourStep(page, step)
+    await page.waitForFunction(() => {
+      const card = document.querySelector('#tour .tour-card')
+      if (!card) return false
+      const { left, top, right, bottom, width, height } = card.getBoundingClientRect()
+      return innerWidth === 390 && innerHeight === 844 && width > 0 && height > 0
+        && left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight
+        && document.scrollingElement.scrollWidth <= innerWidth
+    }, undefined, { timeout: 2000 })
+    if (step < 7) await page.locator('#tour-next').click()
+  }
+  await page.locator('#tour-next').click()
+  await expectTourDone(page)
+}, { ...firstVisit, viewport: mobile })
+
+check('Mobile bottom navigation shows five fixed, in-viewport targets at least 44px tall', async page => {
+  const nav = page.locator('.sidebar nav')
+  const links = nav.getByRole('link')
+  assert.equal(await links.count(), 5)
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  const layout = await nav.evaluate(element => {
+    let bar = element
+    while (bar && getComputedStyle(bar).position !== 'fixed') bar = bar.parentElement
+    const style = getComputedStyle(bar ?? element)
+    const bounds = [...element.querySelectorAll('a')].map(link => link.getBoundingClientRect().toJSON())
+    return { position: style.position, bottom: style.bottom, bounds, width: innerWidth, height: innerHeight }
+  })
+  assert.equal(layout.width, 390)
+  assert.equal(layout.height, 844)
+  assert.equal(layout.position, 'fixed')
+  assert.notEqual(layout.bottom, 'auto')
+  for (const [index, rect] of layout.bounds.entries()) {
+    assert.ok(await links.nth(index).isVisible(), `Tab ${index + 1} is visible`)
+    assert.ok(rect.height >= 44, `Tab ${index + 1} has a 44px tap target`)
+    assert.ok(rect.width > 0 && rect.left >= 0 && rect.right <= layout.width
+      && rect.top >= 0 && rect.bottom <= layout.height, `Tab ${index + 1} fits in the viewport`)
+  }
+}, { viewport: mobile })
+
+check('First-visit tour remains operable with reduced motion', async page => {
+  assert.ok(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches))
+  for (let step = 1; step <= 7; step++) {
+    await expectTourStep(page, step)
+    await page.locator('#tour-next').click()
+  }
+  await expectTourDone(page)
+}, { firstVisitTour: true })
+
 async function runCheck(browser, url, { run, options }) {
-  const { recognition = 'available', synthesis = true, viewport = desktop } = options
+  const { recognition = 'available', synthesis = true, viewport = desktop, firstVisitTour = false, reducedMotion = 'reduce' } = options
   // Each context has its own empty localStorage.
-  const context = await browser.newContext({ ...viewport, reducedMotion: 'reduce', timezoneId: 'Asia/Kolkata' })
+  const context = await browser.newContext({ ...viewport, reducedMotion, timezoneId: 'Asia/Kolkata' })
   try {
     await context.addInitScript(installSpeechStubs, { recognition, synthesis })
+    if (!firstVisitTour) {
+      await context.addInitScript(key => {
+        if (localStorage.getItem(key) === null) localStorage.setItem(key, 'done')
+      }, tourKey)
+    }
     const page = await context.newPage()
     const errors = []
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
@@ -408,6 +554,7 @@ async function runCheck(browser, url, { run, options }) {
     page.setDefaultTimeout(5000)
     const response = await page.goto(url, { timeout: 15000 })
     assert.ok(response?.ok(), `Page request returned ${response?.status()}`)
+    if (firstVisitTour) await expectTourStep(page, 1)
     await page.locator(schedule).first().waitFor()
     await run(page)
     assert.deepEqual(errors, [], 'Browser console errors')

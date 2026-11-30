@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
     <meta name="theme-color" content="#f5f6fb" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#110d2b" media="(prefers-color-scheme: dark)">
     <meta name="description" content="Dawai Saathi is a voice-first medicine routine companion. Explore a sample schedule, ask a question, and try a spoken reminder.">
@@ -27,8 +27,8 @@
 
       <main id="today" tabindex="-1">
         <header class="topbar">
-          <div class="top-date"><span data-icon="calendar"></span><time id="today-date"></time></div>
-          <div class="top-actions"><span class="demo-label"><i></i> Demo mode</span><button class="icon-button command-mobile" aria-label="Quick actions" data-command-open data-icon="search"></button><button class="icon-button" id="audio-button" aria-label="Sound on" aria-pressed="true" data-icon="volume"></button></div>
+          <a class="mobile-brand" href="#today" aria-label="Dawai Saathi home"><span class="brand-mark" data-icon="brand"></span></a><div class="top-date"><span data-icon="calendar"></span><time id="today-date"></time></div>
+          <div class="top-actions"><span class="demo-label"><i></i> Demo mode</span><button class="icon-button" id="tour-replay" aria-label="Show me around" title="Show me around" data-icon="help"></button><button class="icon-button command-mobile" aria-label="Quick actions" data-command-open data-icon="search"></button><button class="icon-button" id="audio-button" aria-label="Sound on" aria-pressed="true" data-icon="volume"></button></div>
         </header>
 
         <div class="welcome">
@@ -87,7 +87,7 @@
             </div>
             <details class="inspector"><summary>Speech inspector</summary><dl id="speech-debug"></dl></details>
             <p class="microcopy">Your demo preferences and activity stay in this browser. Browser speech recognition may use your browser provider’s speech service.</p>
-            <div class="settings-footer"><span id="saved-indicator" role="status"></span><button class="button outline" id="reset-open">Reset demo data</button></div>
+            <div class="settings-footer"><span id="saved-indicator" role="status"></span><div class="settings-buttons"><button class="button outline" data-tour-replay><span data-icon="help"></span><span>Show me around</span></button><button class="button outline" id="reset-open">Reset demo data</button></div></div>
           </section>
         </div>
         <footer class="footer"><span lang="hi">दवाई साथी</span><span>Voice-first medicine routines</span></footer>
@@ -107,6 +107,17 @@
       <div class="dialog-header"><h2 id="reset-title">Reset demo data?</h2><button class="icon-button" data-close data-icon="close" aria-label="Close reset dialog"></button></div>
       <p>This clears sample dose reports and refill tickets, and restores starting tablet counts. Your display and sound preferences are kept.</p>
       <div class="dialog-actions"><button class="button outline" data-close>Cancel</button><button class="button danger" id="reset-confirm">Reset demo data</button></div>
+    </dialog>
+    <dialog id="tour" class="tour" aria-labelledby="tour-title" aria-describedby="tour-text">
+      <div id="tour-spotlight" class="tour-spotlight" aria-hidden="true"></div>
+      <div id="tour-mascot" class="tour-mascot" aria-hidden="true"><div class="tour-mascot-bob"><div class="mascot-fallback"><b></b><b></b><i></i></div><div class="scene"></div></div></div>
+      <div class="tour-card">
+        <span id="tour-step" class="tour-step"></span>
+        <h2 id="tour-title"></h2>
+        <p id="tour-text" aria-live="polite"></p>
+        <div class="tour-dots" aria-hidden="true"></div>
+        <div class="tour-actions"><button type="button" id="tour-skip" class="tour-skip">Skip tour</button><button type="button" id="tour-back" class="button outline">Back</button><button type="button" id="tour-next" class="button primary" autofocus>Next</button></div>
+      </div>
     </dialog>
     <div class="toast" id="toast" aria-hidden="true"></div>
     <script type="module" src="/src/main.js"></script>

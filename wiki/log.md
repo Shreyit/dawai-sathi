@@ -27,3 +27,7 @@ Updated the [README](../README.md) and [current work](status.md) to reflect Dawa
 ## 2026-12-01 — UI polish
 
 Added system dark mode, a daily progress ring, an "Up next" badge on the next pending dose (India time), per-medicine stock meters, a voice waveform during reminder, listening and speaking states, a save toast, and input-source tags in the family feed. Element IDs, status text, and feed text that the tests rely on are unchanged. `npm run build`, `npm test` (6 of 6), and `npm run test:e2e` (24 of 24) pass.
+
+## 2026-12-01 — Onboarding tour and mobile layout
+
+Added a first-visit onboarding tour (`src/tour.js`): seven coachmark steps in which the 3D mascot leaves the Ask Saathi card and flies to each highlighted area, with a spotlight, a speech-bubble card, Back, Next, Skip, Escape, arrow keys, and spoken step text when sound is on. Completion is stored under `dawai-saathi.tour`, reset keeps it, and the top-bar help button, the settings button, and the "Show me around" quick action replay it. Reduced motion places the mascot without animation. On phones the sidebar becomes a fixed five-tab bottom bar with 54px targets, the tour card docks at the bottom, and buttons, chips, and text are larger. Codex added eight tour and mobile checks. `npm run test:e2e` passes 32 of 32, and `npm test` passes 6 of 6.

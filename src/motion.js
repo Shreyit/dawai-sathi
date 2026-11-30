@@ -43,7 +43,10 @@ export function mountMotion() {
     }
   })
   return target => {
-    if (lenis) {
+    if (typeof target === 'number') {
+      if (lenis) lenis.scrollTo(target)
+      else window.scrollTo({ top: target, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    } else if (lenis) {
       const offset = -Math.max(12, parseFloat(getComputedStyle(target).scrollMarginTop) || 0)
       lenis.scrollTo(target, { offset })
     } else target.scrollIntoView({ block: 'start' })

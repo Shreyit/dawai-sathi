@@ -379,8 +379,24 @@ const actions = [
   ['Edit tablet counts', 'edit', () => openStock()],
   ['View care circle', 'heart', () => jump('#care')],
   ['Demo settings', 'settings', () => jump('#settings')],
+  ['Show me around', 'help', () => openTour()],
 ]
 let smoothScroll
+let tourModule
+
+function openTour() {
+  tourModule ??= import('./tour.js')
+  return tourModule.then(({ startTour }) => startTour({
+    scrollTo: y => smoothScroll ? smoothScroll(y) : window.scrollTo({ top: y }),
+    audio: () => state.prefs.audio,
+    onOpen: () => {
+      stopSession()
+      closeFallback()
+      paintBox('IDLE')
+    },
+    onClose: () => $('#tour-replay').focus({ preventScroll: true }),
+  })).catch(() => {})
+}
 
 function jump(hash) {
   const target = document.querySelector(hash)
@@ -518,6 +534,8 @@ function bindUI() {
     $('#reset-dialog').close()
   })
   $$('[data-close]').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()))
+  $('#tour-replay').addEventListener('click', openTour)
+  $$('[data-tour-replay]').forEach(button => button.addEventListener('click', openTour))
   $('#open-commands').addEventListener('click', showCommands)
   $('[data-command-open]').addEventListener('click', showCommands)
   $('#command-search').addEventListener('input', renderCommands)
@@ -567,3 +585,6 @@ import('./motion.js').then(({ mountMotion }) => { smoothScroll = mountMotion() }
 const loadScenes = () => import('./scenes.js').then(({ mountScenes }) => mountScenes()).catch(() => {})
 if ('requestIdleCallback' in window) requestIdleCallback(loadScenes, { timeout: 1200 })
 else setTimeout(loadScenes, 100)
+let firstVisit = false
+try { firstVisit = window.localStorage.getItem('dawai-saathi.tour') !== 'done' } catch {}
+if (firstVisit) setTimeout(openTour, 900)

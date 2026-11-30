@@ -94,8 +94,9 @@ function companion() {
 }
 
 function mountScene(id, create, cameraSize) {
-  const node = document.getElementById(id)
-  if (!node) return
+  const node = typeof id === 'string' ? document.getElementById(id) : id
+  if (!node || node.dataset.mounted) return
+  node.dataset.mounted = 'true'
   let renderer
   try {
     const canvas = document.createElement('canvas')
@@ -197,4 +198,8 @@ function mountScene(id, create, cameraSize) {
 export function mountScenes() {
   mountScene('device-canvas', gadget, 3.73)
   mountScene('mascot-canvas', companion, 2.34)
+}
+
+export function mountMascot(node) {
+  mountScene(node, companion, 2.34)
 }

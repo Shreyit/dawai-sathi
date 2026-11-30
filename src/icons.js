@@ -21,6 +21,7 @@ const paths = {
   pill: '<path d="M9 5a6 6 0 0 1 9 8l-5 6a6 6 0 0 1-9-8zm-3 6 9 8"/>',
   message: '<path d="M20 11.5a8 8 0 0 1-8 8H4l1.8-4A8 8 0 1 1 20 11.5Z"/><path d="M8 11h8m-8 4h5"/>',
   bag: '<path d="M5 7h14l2 13H3zM8 8V6a4 4 0 1 1 8 0v2"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.6v.3"/><path d="M12 16.8v.2"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
 }
 export function icon(name) {
