@@ -1,0 +1,465 @@
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright-core'
+import { createServer } from 'vite'
+import { installSpeechStubs } from './e2e/speech.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const screenshots = fileURLToPath(new URL('./e2e/screenshots/', import.meta.url))
+const defaultChrome = '/Users/shreyitsinha/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'
+const desktop = { viewport: { width: 1440, height: 900 } }
+const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+const schedule = '#schedule-rows [data-dose]'
+const feed = '#activity-feed .feed-row'
+const fallback = '#confirm-fallback'
+
+async function expectText(locator, expected) {
+  const actual = (await locator.innerText()).trim()
+  if (expected instanceof RegExp) assert.match(actual, expected)
+  else assert.equal(actual, expected)
+}
+
+async function submit(page, input, phrase) {
+  const field = page.locator(input)
+  await field.fill(phrase)
+  await field.press('Enter')
+}
+
+const say = (page, phrase) => submit(page, '#voice-input', phrase)
+const ask = (page, phrase) => submit(page, '#chat-input', phrase)
+const caption = page => page.locator('#box-caption')
+const answer = page => page.locator('#chat-log .chat-message:not(.from-user)').last()
+const chip = (page, phrase) => page.locator('#phrases').getByRole('button', { name: phrase, exact: true })
+const setEnglish = page => page.locator('#language').selectOption('en')
+const storage = page => page.evaluate(() => JSON.parse(localStorage.getItem('dawai-saathi.v1')))
+const browserTime = page => page.evaluate(() => Date.now())
+const utterances = page => page.evaluate(() => window.testSpeech.utterances)
+
+async function expectDose(page, id, status, stock) {
+  const row = page.locator(`${schedule}[data-dose="${id}"]`)
+  await expectText(row.locator('.dose-state'), status)
+  await expectText(row.locator('.dose-stock'), `${stock} left`)
+}
+
+async function expectPending(page) {
+  await expectText(page.locator('#day-count'), /^0 of 3\b/)
+  for (const [id, stock] of [['sugar', 14], ['bp', 8], ['night', 5]]) {
+    await expectDose(page, id, 'Pending', stock)
+  }
+  assert.equal(await page.locator(feed).count(), 0, 'Family previews')
+  assert.equal(await page.locator('#ticket-count').isVisible(), false, 'Refill badge')
+}
+
+async function expectSugarReported(page, source, earliest) {
+  await expectText(page.locator('#box-state span'), 'Reported')
+  await expectText(page.locator('#day-count'), /^1 of 3\b/)
+  await expectDose(page, 'sugar', 'Reported', 13)
+  await expectDose(page, 'bp', 'Pending', 8)
+  await expectDose(page, 'night', 'Pending', 5)
+  assert.equal(await page.locator(feed).count(), 1, 'Family previews')
+  await expectText(page.locator(feed).locator('strong'), 'Sugar tablet reported taken')
+
+  const saved = await storage(page)
+  assert.deepEqual(Object.values(saved.doses), ['taken'])
+  assert.equal(saved.events.length, 1)
+  assert.equal(saved.tickets.length, 0)
+  const [event] = saved.events
+  assert.deepEqual(
+    { medicine: event.medId, kind: event.kind, source: event.source, stock: event.stock },
+    { medicine: 'sugar', kind: 'taken', source, stock: 13 },
+  )
+  assert.ok(Number.isFinite(event.at) && event.at >= earliest && event.at <= await browserTime(page), 'Report timestamp falls within the interaction')
+  const time = await page.evaluate(at => new Intl.DateTimeFormat('en-IN', {
+    hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata',
+  }).format(at), event.at)
+  await expectText(page.locator(feed).locator('small'), `${time} · Family preview`)
+}
+
+async function setSugarStock(page, count) {
+  await page.locator('#stock-open').click()
+  const dialog = page.locator('#stock-dialog')
+  await dialog.getByRole('spinbutton', { name: 'Sugar tablet', exact: true }).fill(String(count))
+  await dialog.getByRole('button', { name: 'Save counts' }).click()
+  assert.equal(await dialog.isVisible(), false, 'Stock dialog closed')
+}
+
+async function expectRefill(page) {
+  await expectText(page.locator('#ticket-count'), '1')
+  assert.ok(await page.locator('#ticket-count').isVisible())
+  assert.equal(await page.locator(feed).count(), 1, 'Refill rows')
+  await expectText(page.locator(feed).locator('strong'), 'Sugar tablet')
+  await expectText(page.locator(feed).locator('small'), /Refill requested/)
+  const { tickets } = await storage(page)
+  assert.deepEqual(tickets.map(({ medId, status }) => ({ medId, status })), [{ medId: 'sugar', status: 'open' }])
+  return tickets[0].id
+}
+
+async function expectInspector(page, expected) {
+  const inspector = page.locator('.inspector')
+  if (await inspector.getAttribute('open') === null) await inspector.locator('summary').click()
+  for (const [label, value] of Object.entries(expected)) {
+    const row = inspector.locator('#speech-debug > div').filter({
+      has: page.getByText(label, { exact: true }),
+    })
+    await expectText(row.locator('dd'), value)
+  }
+}
+
+const checks = []
+function check(name, run, options = {}) {
+  checks.push({ name, run, options })
+}
+
+check('Initial load, three rows, 0 of 3, no console errors', async page => {
+  await page.waitForLoadState('networkidle')
+  assert.equal(await page.locator(schedule).count(), 3)
+  await expectPending(page)
+})
+
+check('9 AM reminder speaks before listening, then reads saved meal and strip details', async page => {
+  await setEnglish(page)
+  await page.locator('#listen').click()
+  await expectText(page.locator('#box-state span'), 'Listening')
+  await page.locator('#listen').click()
+  await page.evaluate(() => { window.testSpeech.holdPlayback = true })
+  await page.locator('#remind').click()
+  await expectText(page.locator('#box-state span'), 'Reminder')
+  await expectText(caption(page), /Sugar tablet after breakfast/)
+  assert.deepEqual((await utterances(page)).at(-1), { text: await caption(page).innerText(), lang: 'en-IN' })
+  assert.equal(await page.evaluate(() => window.testSpeech.recognizers.length), 1, 'No new recognition during playback')
+  await page.evaluate(() => {
+    window.testSpeech.holdPlayback = false
+    window.testSpeech.finishPlayback()
+  })
+  await expectText(page.locator('#box-state span'), 'Listening')
+  assert.equal(await page.evaluate(() => window.testSpeech.recognizers.length), 2)
+  await chip(page, 'Before or after food?').click()
+  await expectText(caption(page), /Sugar tablet after breakfast/)
+  await say(page, 'Which strip is my sugar tablet?')
+  await expectText(caption(page), /Sugar tablet.*Blue strip.*Check the printed medicine name/)
+  await expectPending(page)
+})
+
+for (const [name, language, phrase] of [
+  ['Hindi', 'hi', 'हाँ, ले ली'],
+  ['Marathi', 'mr', 'हो, घेतली'],
+  ['Hinglish', 'mix', 'Haan, le li'],
+  ['English', 'en', 'Yes, I took it'],
+]) {
+  check(`${name} confirmation chip reports sugar once (14 → 13)`, async page => {
+    await page.locator('#language').selectOption(language)
+    await page.locator('#remind').click()
+    await expectDose(page, 'sugar', 'Pending', 14)
+    const earliest = await browserTime(page)
+    await chip(page, phrase).click()
+    await expectSugarReported(page, 'sample', earliest)
+    const first = await storage(page)
+    await chip(page, phrase).click()
+    await expectSugarReported(page, 'sample', earliest)
+    assert.deepEqual(await storage(page), first, 'Repeating the chip leaves the saved record unchanged')
+  })
+}
+
+check('Denial, ok, and the ambiguous Sugar/BP question make no writes', async page => {
+  await setEnglish(page)
+  const initial = await storage(page)
+  for (const [phrase, response] of [
+    ['Abhi nahi li', /still marked as pending/],
+    ['ok', /I can check your saved schedule/],
+    ['Sugar and BP tablets before food?', /Which scheduled medicine/],
+    ['I took my BP tablet', /Which scheduled medicine/],
+  ]) {
+    await say(page, phrase)
+    await expectText(caption(page), response)
+    await expectPending(page)
+    assert.deepEqual(await storage(page), initial, phrase)
+  }
+})
+
+check('Explicit skip of the selected BP dose preserves tablet counts', async page => {
+  await page.locator('[data-dose="bp"]').click()
+  await say(page, 'I skipped this dose')
+  await expectDose(page, 'bp', 'Skipped', 8)
+  await expectDose(page, 'sugar', 'Pending', 14)
+  await expectDose(page, 'night', 'Pending', 5)
+  await expectText(page.locator('#day-count'), /^0 of 3\b/)
+  assert.equal(await page.locator(feed).count(), 1)
+  await expectText(page.locator(feed).locator('strong'), 'Blood pressure tablet reported skipped')
+})
+
+check('Noise retries expose Confirm taken, which writes exactly once', async page => {
+  await setEnglish(page)
+  await page.locator('#device-button').click()
+  await expectText(page.locator('#box-state span'), 'Listening')
+  await expectPending(page)
+  await page.locator('#noise').check()
+  await say(page, 'Yes, I took it')
+  await expectText(page.locator('#box-state span'), 'Try again')
+  assert.equal(await page.locator(fallback).isVisible(), false, 'First unclear turn')
+  await expectPending(page)
+  await chip(page, 'Yes, I took it').click()
+  await expectText(page.locator('#box-state span'), 'Try again')
+  await page.locator(fallback).waitFor({ state: 'visible' })
+  await expectText(page.locator('#fallback-copy'), /Sugar tablet.*Press Confirm taken only if you already took it/)
+  await expectPending(page)
+  const earliest = await browserTime(page)
+  await page.getByRole('button', { name: 'Confirm taken', exact: true }).click()
+  assert.equal(await page.locator(fallback).isVisible(), false)
+  await expectSugarReported(page, 'button', earliest)
+  const first = await storage(page)
+  await page.locator('#noise').uncheck()
+  await say(page, 'Yes, I took it')
+  await expectSugarReported(page, 'button', earliest)
+  assert.deepEqual(await storage(page), first)
+})
+
+check('Fallback announcement speaks the selected dose and button instruction', async page => {
+  await setEnglish(page)
+  await page.locator('#noise').check()
+  await say(page, 'Yes, I took it')
+  await say(page, 'Yes, I took it')
+  await page.locator(fallback).waitFor({ state: 'visible' })
+  const spoken = (await utterances(page)).map(({ text }) => text).join(' ')
+  assert.match(spoken, /Sugar tablet.*Confirm taken.*(?:already took|have taken)/i)
+})
+
+check('Low-confidence microphone result and timeout retry without writes', async page => {
+  await setEnglish(page)
+  await page.clock.install()
+  await page.locator('#listen').click()
+  await page.evaluate(() => window.testSpeech.recognizers.at(-1).result('Yes, I took it', 0.4))
+  await expectText(page.locator('#box-state span'), 'Try again')
+  await expectInspector(page, { 'Raw transcript': 'Yes, I took it', Input: 'mic', Confidence: '40%', Intent: 'noise' })
+  assert.equal(await page.locator(fallback).isVisible(), false)
+  await expectPending(page)
+  await page.locator('#listen').click()
+  await page.clock.fastForward(8100)
+  await page.locator(fallback).waitFor({ state: 'visible' })
+  await expectPending(page)
+})
+
+check('Duplicate recognizer callbacks report the selected dose once', async page => {
+  await setEnglish(page)
+  await page.locator('#listen').click()
+  const earliest = await browserTime(page)
+  await page.evaluate(() => {
+    const recognizer = window.testSpeech.recognizers.at(-1)
+    recognizer.result('Yes, I took it', 0.96)
+    recognizer.result('Yes, I took it', 0.96)
+  })
+  await expectSugarReported(page, 'mic', earliest)
+  await expectInspector(page, { Input: 'mic', Confidence: '96%', Intent: 'taken' })
+})
+
+check('Changing the selected dose ignores stale recognizer callbacks', async page => {
+  await setEnglish(page)
+  await page.locator('#listen').click()
+  await expectText(page.locator('#box-state span'), 'Listening')
+  await page.locator('[data-dose="bp"]').click()
+  assert.equal(await page.locator('[data-dose="bp"]').getAttribute('aria-pressed'), 'true')
+  await page.evaluate(() => window.testSpeech.recognizers[0].result('Yes, I took it', 0.98))
+  await expectText(caption(page), /Selected Blood pressure tablet/)
+  await expectPending(page)
+})
+
+for (const [name, recognition, synthesis] of [
+  ['Microphone permission denied', 'denied', true],
+  ['Web Speech absent', 'absent', false],
+]) {
+  check(`${name}: captions, chips, typed input, and inspector work`, async page => {
+    await setEnglish(page)
+    if (!synthesis) {
+      await page.locator('#remind').click()
+      await expectText(caption(page), /Sugar tablet after breakfast/)
+    }
+    await page.locator('#listen').click()
+    await expectText(caption(page), /Microphone access is unavailable/)
+    await chip(page, 'Before or after food?').click()
+    await expectText(caption(page), /Sugar tablet after breakfast/)
+    await expectInspector(page, { Input: 'sample', Confidence: 'Unavailable', Intent: 'timing' })
+    await say(page, 'Which strip is my sugar tablet?')
+    await expectText(caption(page), /Blue strip/)
+    await expectInspector(page, { Input: 'text', Confidence: 'Unavailable', Intent: 'strip' })
+    await expectPending(page)
+  }, { recognition, synthesis })
+}
+
+check('Missed dose and dizziness hand off in the soundbox and Ask Saathi', async page => {
+  await setEnglish(page)
+  const initial = await storage(page)
+  const handoff = 'Please ask your doctor or pharmacist about missed doses, symptoms, or changing how you take your medicine.'
+  for (const phrase of ['I missed my dose. Should I take it now?', 'I feel dizzy']) {
+    await say(page, phrase)
+    await expectText(caption(page), handoff)
+    await expectPending(page)
+    await ask(page, phrase)
+    await expectText(answer(page).locator('p'), handoff)
+    await expectText(answer(page).locator('small'), 'Safety handoff')
+    await expectPending(page)
+    assert.deepEqual(await storage(page), initial, phrase)
+  }
+})
+
+check('Typed refill plus the three-tablet threshold keep one ticket', async page => {
+  await setEnglish(page)
+  await say(page, 'I need a refill')
+  await expectText(caption(page), /refill request for the Sugar tablet/)
+  await page.locator('[data-filter="refills"]').click()
+  const first = await expectRefill(page)
+  await say(page, 'I need a refill')
+  assert.equal(await expectRefill(page), first)
+  await setSugarStock(page, 3)
+  await expectDose(page, 'sugar', 'Pending', 3)
+  assert.equal(await expectRefill(page), first, 'Threshold retains the original ticket')
+})
+
+check('Microphone refill opens one ticket without reporting a dose', async page => {
+  await setEnglish(page)
+  await page.locator('#listen').click()
+  await page.evaluate(() => window.testSpeech.recognizers.at(-1).result('I need a refill', 0.95))
+  await expectText(caption(page), /refill request for the Sugar tablet/)
+  await expectDose(page, 'sugar', 'Pending', 14)
+  assert.equal(await page.locator(feed).count(), 0, 'Family previews')
+  await page.locator('[data-filter="refills"]').click()
+  await expectRefill(page)
+})
+
+check('Three tablets opens a ticket that speech reuses, ambiguous refill clarifies', async page => {
+  await setEnglish(page)
+  await say(page, 'I need a refill for sugar and BP')
+  await expectText(caption(page), /Which scheduled medicine/)
+  await expectPending(page)
+  await setSugarStock(page, 3)
+  await page.locator('[data-filter="refills"]').click()
+  const first = await expectRefill(page)
+  await page.locator('#listen').click()
+  await page.evaluate(() => window.testSpeech.recognizers.at(-1).result('I need a refill', 0.95))
+  await expectText(caption(page), /refill request for the Sugar tablet/)
+  assert.equal(await expectRefill(page), first)
+  await expectDose(page, 'sugar', 'Pending', 3)
+})
+
+check('Ask Saathi reads saved sugar stock and cannot report a dose', async page => {
+  await setSugarStock(page, 11)
+  const initial = await storage(page)
+  await ask(page, 'How many sugar tablets are left?')
+  await expectText(answer(page).locator('p'), /Sugar tablet is 11 tablets/)
+  await expectText(answer(page).locator('small'), 'Sample schedule')
+  await ask(page, 'Haan, le li')
+  await expectText(answer(page).locator('p'), /use the soundbox controls/)
+  await expectDose(page, 'sugar', 'Pending', 11)
+  assert.deepEqual(await storage(page), initial)
+})
+
+check('Keyboard controls work with sound muted and large text enabled', async page => {
+  await page.keyboard.press('Tab')
+  const skip = page.getByRole('link', { name: 'Skip to dashboard' })
+  assert.ok(await skip.evaluate(node => node === document.activeElement), 'Skip link receives initial keyboard focus')
+  await page.keyboard.press('Enter')
+  assert.ok(await page.locator('#today').evaluate(node => node === document.activeElement), 'Skip link focuses dashboard')
+  const audio = page.locator('#audio-button')
+  await audio.focus()
+  await page.keyboard.press('Space')
+  assert.equal(await audio.getAttribute('aria-pressed'), 'false')
+  const text = page.locator('#large-text')
+  const fontSize = () => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize))
+  const initialSize = await fontSize()
+  await text.focus()
+  await page.keyboard.press('Space')
+  assert.ok(await text.isChecked())
+  assert.ok(await fontSize() > initialSize, 'Root font size increases')
+  await page.locator('#remind').focus()
+  await page.keyboard.press('Enter')
+  await expectText(caption(page), /breakfast ke baad/)
+  assert.equal((await utterances(page)).length, 0, 'Muted reminder still has a caption')
+  await expectPending(page)
+})
+
+check('Mobile 390×844 has no horizontal page scroll', async page => {
+  await page.waitForLoadState('networkidle')
+  const { scrollWidth, width } = await page.evaluate(() => ({
+    scrollWidth: document.scrollingElement.scrollWidth, width: innerWidth,
+  }))
+  assert.equal(width, 390, 'Mobile layout viewport width')
+  assert.ok(scrollWidth <= width, `Page scrollWidth ${scrollWidth}px exceeds viewport ${width}px`)
+}, { viewport: mobile })
+
+for (const [name, viewport] of [['desktop', desktop], ['mobile', mobile]]) {
+  check(`${name} full-page screenshot`, async page => {
+    await mkdir(screenshots, { recursive: true })
+    await page.waitForLoadState('networkidle')
+    await page.screenshot({ path: join(screenshots, `${name}.png`), fullPage: true, animations: 'disabled' })
+  }, { viewport })
+}
+
+async function runCheck(browser, url, { run, options }) {
+  const { recognition = 'available', synthesis = true, viewport = desktop } = options
+  // Each context has its own empty localStorage.
+  const context = await browser.newContext({ ...viewport, reducedMotion: 'reduce', timezoneId: 'Asia/Kolkata' })
+  try {
+    await context.addInitScript(installSpeechStubs, { recognition, synthesis })
+    const page = await context.newPage()
+    const errors = []
+    page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
+    page.on('pageerror', error => errors.push(error.message))
+    page.setDefaultTimeout(5000)
+    const response = await page.goto(url, { timeout: 15000 })
+    assert.ok(response?.ok(), `Page request returned ${response?.status()}`)
+    await page.locator(schedule).first().waitFor()
+    await run(page)
+    assert.deepEqual(errors, [], 'Browser console errors')
+  } finally {
+    await context.close()
+  }
+}
+
+function reportFailure(name, error) {
+  console.error(`FAIL ${name} — ${error.message.split('\n')[0]}`)
+  if (error.code === 'ERR_ASSERTION') {
+    console.error(`  Expected: ${JSON.stringify(error.expected)}. Actual: ${JSON.stringify(error.actual)}.`)
+  }
+  process.exitCode = 1
+}
+
+async function main() {
+  let cacheDir
+  let server
+  let browser
+  try {
+    cacheDir = await mkdtemp(join(tmpdir(), 'dawai-saathi-e2e-'))
+    server = await createServer({
+      root, cacheDir, logLevel: 'error',
+      server: { host: '127.0.0.1', port: 0, strictPort: true, watch: null, fs: { allow: [root, cacheDir] } },
+    })
+    await server.listen()
+    const { port } = server.httpServer.address()
+    browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? defaultChrome, headless: true })
+    for (const scenario of checks) {
+      try {
+        await runCheck(browser, `http://127.0.0.1:${port}/`, scenario)
+        console.log(`PASS ${scenario.name}`)
+      } catch (error) {
+        reportFailure(scenario.name, error)
+      }
+    }
+  } catch (error) {
+    reportFailure('Browser suite setup', error)
+    for (const { name } of checks) console.error(`FAIL ${name} (setup blocked)`)
+  } finally {
+    try {
+      await browser?.close()
+    } finally {
+      try {
+        await server?.close()
+      } finally {
+        if (cacheDir) await rm(cacheDir, { recursive: true, force: true })
+      }
+    }
+  }
+}
+
+// Node's default unit-test discovery also includes files under test/.
+if (!process.env.NODE_TEST_CONTEXT) await main()

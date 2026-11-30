@@ -1,0 +1,12 @@
+# Founding project brief
+
+Source captured on 2026-11-30 from the founding message in this workspace. This is a digest of the supplied idea, prototype brief, and impact statement. The [product brief](../wiki/product.md) and [decisions](../wiki/decisions.md) carry the current interpretation.
+
+- Older adults and people managing multiple daily medicines may struggle to read small English labels, tell strips apart, or remember whether a scheduled dose goes before or after food. The intended setting is a bedside or dining table in Indian cities and towns.
+- The proposed device is a speaker with one large button. A family member or chemist loads the schedule once by scanning a prescription. The device gives spoken reminders and answers follow-up questions in Hindi, Marathi, or other local languages. Spoken acknowledgement logs the dose and updates family over WhatsApp. A low-stock or spoken refill request goes to the local chemist.
+- The suggested browser prototype has a simulated soundbox, language selection, LED states, a 9:00 AM trigger, simulated noise, sample utterances, typed input, and a companion showing prescriptions, pill counts, caregiver updates, refill requests, and speech telemetry.
+- The suggested speech loop uses a deterministic state machine, an eight-second listening window, and browser speech. The text and sample paths should let the demo work in noisy environments. The brief proposes a 0.65 confidence threshold, pronunciation variants, code-switching, and a button fallback after two unclear attempts.
+- The brief suggests example slots for morning sugar, afternoon blood pressure, and night cholesterol. It suggests low-stock refill handling at three tablets or fewer and mentions questions about food timing, strip descriptions, missed doses, and symptoms.
+- Impact goals include independence for seniors, less uncertainty for distant caregivers, fewer stockouts, and equitable access across languages and household types. The brief proposes 80% voice confirmation after 90 days and imagines potential reach of 5–15 million people. The population and reach figures in the brief have no attached evidence.
+- The main risk identified by the founder is a confident misunderstanding of noisy or mixed-language speech, especially when the device sounds authoritative on medication decisions.
+- The requested destination is the [Scaler × Wispr Flow hackathon](https://hackos.scaler.com/wispr/).
