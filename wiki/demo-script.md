@@ -11,4 +11,4 @@
 | 0:55–1:10 | Select **Blood pressure tablet** under **Today’s medicines**. In **Demo settings**, switch on **Simulate a noisy room**. Return to the box and click **Haan, le li** once. Show **Try again** and the unchanged pending dose. | “If the room is noisy, the box asks again. It leaves the dose and stock as they were.” |
 | 1:10–1:30 | Open **Ask Saathi**, click **Check stock**, then enter “I feel dizzy. Should I skip my BP tablet?” in the chat input and send it. Hold on the handoff. | “Ask Saathi can look up saved facts like stock. If Asha asks whether to change a dose, it directs her to a doctor or pharmacist.” |
 
-See [Submission](submission.md) for video requirements and [Evaluation](evaluation.md) for verified behaviors.
+See [Evaluation](evaluation.md) for verified behaviors.

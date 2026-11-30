@@ -1,6 +1,6 @@
 # Dawai Saathi agent guide
 
-Dawai Saathi is a voice-first medicine routine helper for older adults and people managing daily medicines in India. Start with the [wiki index](wiki/index.md), then open the pages relevant to the task. Read [Safety](wiki/safety.md) before changing voice responses, medication state, or notifications. Read [Current work](wiki/status.md) before continuing a build or preparing a submission.
+Dawai Saathi is a voice-first medicine routine helper for older adults and people managing daily medicines in India. Start with the [wiki index](wiki/index.md), then open the pages relevant to the task. Read [Safety](wiki/safety.md) before changing voice responses, medication state, or notifications. Read [Current work](wiki/status.md) for implementation and verification status.
 
 ## Build rules
 

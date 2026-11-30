@@ -1,6 +1,6 @@
 # Prototype architecture
 
-Status is built. The prototype uses HTML, CSS, and JavaScript, with distinct presentation, speech adapters, and state logic. See [Evaluation](evaluation.md) for the 2026-12-01 verification results. The [product brief](product.md) owns scope and [Decisions](decisions.md) records the choices. The public repo must start without secret keys. [Submission requirements](submission.md)
+Status is built. The prototype uses HTML, CSS, and JavaScript, with distinct presentation, speech adapters, and state logic. The app starts without secret keys. See [Evaluation](evaluation.md) for the 2026-12-01 verification results. The [product brief](product.md) owns scope and [Decisions](decisions.md) records the choices.
 
 ## Data flow
 

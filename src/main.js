@@ -38,11 +38,30 @@ const medFor = id => state.meds.find(med => med.id === id)
 const doseStatus = id => state.doses[doseId(id)] ?? 'pending'
 const language = () => state.prefs.language
 const localMeal = med => ['After breakfast', 'Before lunch', 'After dinner'][med.meal]
+const clockFormatter = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kolkata' })
+const sourceLabels = { mic: 'by voice', sample: 'sample phrase', text: 'typed reply', button: 'confirm button' }
+let toastTimer
+
+function toast(message) {
+  if (!message) return
+  const node = $('#toast')
+  node.textContent = message
+  node.classList.add('show')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => node.classList.remove('show'), 2200)
+}
+
+function nextDoseId() {
+  const pending = state.meds.filter(med => doseStatus(med.id) === 'pending')
+  const now = clockFormatter.format(new Date())
+  return (pending.find(med => med.clock >= now) ?? pending[0])?.id
+}
 
 function persist(message = '') {
   try {
     storage.setItem(key, JSON.stringify(state))
     $('#saved-indicator').textContent = message
+    toast(message)
   } catch {
     $('#saved-indicator').textContent = 'Browser storage is unavailable. Changes will last while this page stays open.'
   }
@@ -254,12 +273,16 @@ function renderDebug() {
 
 function renderSchedule() {
   $('#today-date').textContent = dateFormatter.format(new Date())
-  $('#day-count').textContent = `${state.meds.filter(med => doseStatus(med.id) === 'taken').length} of ${state.meds.length} reported taken`
+  const taken = state.meds.filter(med => doseStatus(med.id) === 'taken').length
+  $('#day-count').textContent = `${taken} of ${state.meds.length} reported taken`
+  $('#daily-tally').style.setProperty('--progress', taken / state.meds.length)
+  const next = nextDoseId()
   $('#schedule-rows').innerHTML = state.meds.map(med => {
     const status = doseStatus(med.id)
     const selected = med.id === activeId && activeDay === dayKey()
-    return `<button type="button" class="dose-row" data-dose="${med.id}" aria-pressed="${selected}">
-      <span class="pill-icon ${med.color}">${icon('pill')}</span><span class="dose-name"><strong>${med.name}</strong><small>${med.time} · ${localMeal(med)}</small></span>
+    const level = Math.min(med.stock / 30, 1)
+    return `<button type="button" class="dose-row ${med.id === next ? 'is-next' : ''}" data-dose="${med.id}" aria-pressed="${selected}">
+      <span class="pill-icon ${med.color}">${icon('pill')}</span><span class="dose-name"><strong>${med.name}${med.id === next ? ' <em class="next-badge">Up next</em>' : ''}</strong><small>${med.time} · ${localMeal(med)}</small><span class="stock-meter ${med.stock <= 3 ? 'low' : ''}" style="--level:${level}" aria-hidden="true"></span></span>
       <span class="dose-stock ${med.stock <= 3 ? 'low' : ''}">${med.stock} left</span><span class="dose-state ${status}">${status === 'taken' ? 'Reported' : status === 'skipped' ? 'Skipped' : 'Pending'}</span></button>`
   }).join('')
 }
@@ -280,7 +303,7 @@ function renderCare() {
     if (!med) return ''
     if (careFilter === 'family') {
       const kind = item.kind === 'taken' ? 'reported taken' : 'reported skipped'
-      return `<div class="feed-row"><span class="feed-icon">${icon('message')}</span><div><strong>${med.name} ${kind}</strong><small>${timeFormatter.format(item.at)} · Family preview</small></div></div>`
+      return `<div class="feed-row ${item.kind}"><span class="feed-icon">${icon('message')}</span><div><strong>${med.name} ${kind}</strong><small>${timeFormatter.format(item.at)} · Family preview</small></div>${sourceLabels[item.source] ? `<span class="feed-source">${sourceLabels[item.source]}</span>` : ''}</div>`
     }
     return `<div class="feed-row"><span class="feed-icon">${icon('bag')}</span><div><strong>${med.name}</strong><small>Sharma Medical · ${item.status === 'open' ? 'Refill requested' : 'Dispatch simulated'}</small></div>${item.status === 'open' ? `<button class="button outline dispatch" data-dispatch="${item.medId}">Dispatch</button>` : ''}</div>`
   }).join('')

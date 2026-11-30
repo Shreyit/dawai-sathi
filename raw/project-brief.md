@@ -9,4 +9,3 @@ Source captured on 2026-11-30 from the founding message in this workspace. This 
 - The brief suggests example slots for morning sugar, afternoon blood pressure, and night cholesterol. It suggests low-stock refill handling at three tablets or fewer and mentions questions about food timing, strip descriptions, missed doses, and symptoms.
 - Impact goals include independence for seniors, less uncertainty for distant caregivers, fewer stockouts, and equitable access across languages and household types. The brief proposes 80% voice confirmation after 90 days and imagines potential reach of 5–15 million people. The population and reach figures in the brief have no attached evidence.
 - The main risk identified by the founder is a confident misunderstanding of noisy or mixed-language speech, especially when the device sounds authoritative on medication decisions.
-- The requested destination is the [Scaler × Wispr Flow hackathon](https://hackos.scaler.com/wispr/).

@@ -14,7 +14,6 @@
 
 ## Open questions
 
-- Does Dawai Saathi fit the shared Round 2 problem statement, and what else does the portal's full rules page require? See [Submission](submission.md).
 - Which browsers, voice locales, and transliteration variants work well on intended devices? Use the [evaluation plan](evaluation.md).
 - What is the simplest verified prescription import and consent flow for a real household? Revisit after the simulator and a caregiver or chemist walkthrough.
 - How should the product handle shared rooms, multiple household members, and notification preferences? The first demo assumes one household member and one active dose context.

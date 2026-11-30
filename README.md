@@ -1,6 +1,6 @@
 # Dawai Saathi
 
-Dawai Saathi is a proposed tabletop voice helper for daily medicine routines in India. It reminds a person in their preferred language, answers questions from a saved prescription schedule, records when they say they took a dose, and helps coordinate refills with family and a local chemist.
+Dawai Saathi is a personal project exploring a tabletop voice helper for daily medicine routines in India. It reminds a person in their preferred language, answers questions from a saved prescription schedule, records when they say they took a dose, and shows how family and a local chemist could coordinate refills.
 
 The first build is a browser simulation of a screenless soundbox with one large button. The companion interface is for caregiver setup, demonstration, and debugging. Hindi, Marathi, Hinglish, and English are the initial language targets.
 
@@ -9,7 +9,7 @@ The first build is a browser simulation of a screenless soundbox with one large 
 - [Product brief](wiki/product.md) covers the people, problem, and prototype scope.
 - [Project wiki](wiki/index.md) connects the product, voice behavior, safety, evaluation, and decisions.
 - [Current work](wiki/status.md) shows build and verification status.
-- [Hackathon submission](wiki/submission.md) records portal information and draft copy.
+- [Demo script](wiki/demo-script.md) provides a 90-second walkthrough.
 - [Agent guide](AGENTS.md) provides repository instructions for coding agents.
 
 ## Run the prototype

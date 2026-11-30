@@ -3,7 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
-    <meta name="theme-color" content="#f5f6fb">
+    <meta name="theme-color" content="#f5f6fb" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#110d2b" media="(prefers-color-scheme: dark)">
     <meta name="description" content="Dawai Saathi is a voice-first medicine routine companion. Explore a sample schedule, ask a question, and try a spoken reminder.">
     <title>Dawai Saathi — Your medicine companion</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -32,7 +33,7 @@
 
         <div class="welcome">
           <div><h1>Namaste, Asha<span>.</span></h1><p>Let’s take care of today’s medicines.</p></div>
-          <div class="daily-tally"><span class="tally-icon" data-icon="check-circle"></span><div><strong id="day-count">0 of 3 reported</strong><small>Today’s doses</small></div></div>
+          <div class="daily-tally" id="daily-tally"><span class="tally-ring" aria-hidden="true"><span class="tally-icon" data-icon="check-circle"></span></span><div><strong id="day-count">0 of 3 reported</strong><small>Today’s doses</small></div></div>
         </div>
 
         <div class="dashboard">
@@ -41,7 +42,7 @@
               <div class="card-head"><div class="heading-icon" data-icon="speaker"></div><div><h2 id="soundbox-title">Your soundbox</h2><p>Voice reminders for your daily routine</p></div><label class="language"><span class="sr-only">Voice language</span><span data-icon="globe"></span><select id="language"></select><span data-icon="chevron"></span></label></div>
               <div class="device-stage" id="device-stage">
                 <div class="stage-ornament ornament-top" aria-hidden="true">✳</div><div class="stage-ornament ornament-bottom" aria-hidden="true">✦</div>
-                <div class="device-copy"><span id="box-state" class="device-status"><i></i><span>Ready</span></span><p lang="hi" aria-hidden="true">सुनिए, बोलिए।</p></div>
+                <div class="device-copy"><span id="box-state" class="device-status"><i></i><span>Ready</span></span><p lang="hi" aria-hidden="true">सुनिए, बोलिए।</p><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
                 <div class="device-art" aria-hidden="true"><div class="device-fallback"><div class="device-face"><div class="device-holes"></div><div class="device-dial"></div></div></div><div id="device-canvas" class="scene"></div></div>
                 <button class="device-touch" id="device-button" aria-label="Talk to your soundbox"><span data-icon="mic"></span></button>
               </div>
@@ -107,6 +108,7 @@
       <p>This clears sample dose reports and refill tickets, and restores starting tablet counts. Your display and sound preferences are kept.</p>
       <div class="dialog-actions"><button class="button outline" data-close>Cancel</button><button class="button danger" id="reset-confirm">Reset demo data</button></div>
     </dialog>
+    <div class="toast" id="toast" aria-hidden="true"></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
