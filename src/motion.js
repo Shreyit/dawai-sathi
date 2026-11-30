@@ -14,7 +14,7 @@ export function mountMotion() {
     const tick = time => lenis.raf(time * 1000)
     gsap.ticker.add(tick)
 
-    gsap.from('.welcome, .soundbox, .assistant', {
+    gsap.from('.hero, .soundbox, .assistant', {
       opacity: 0.45,
       y: 15,
       duration: 0.46,

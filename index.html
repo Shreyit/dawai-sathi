@@ -3,96 +3,139 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-    <meta name="theme-color" content="#f5f6fb" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#110d2b" media="(prefers-color-scheme: dark)">
-    <meta name="description" content="Dawai Saathi is a voice-first medicine routine companion. Explore a sample schedule, ask a question, and try a spoken reminder.">
+    <meta name="theme-color" content="#faf7f2">
+    <meta name="color-scheme" content="light">
+    <meta name="description" content="Dawai Saathi is a voice-first medicine companion for Indian households. Hear reminders, report doses by voice in your language, and keep family informed.">
     <title>Dawai Saathi — Your medicine companion</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Mukta:wght@400;500;600;700&display=swap">
   </head>
   <body>
     <a class="skip" href="#today">Skip to dashboard</a>
-    <div class="layout">
-      <aside class="sidebar">
-        <a class="brand" href="#today" aria-label="Dawai Saathi home"><span class="brand-mark" data-icon="brand"></span><span>Dawai Saathi<small lang="hi">दवाई साथी</small></span></a>
-        <nav aria-label="Dashboard">
-          <a href="#today" aria-current="location"><span data-icon="home"></span><span>Today</span></a>
-          <a href="#schedule"><span data-icon="calendar"></span><span>Schedule</span></a>
-          <a href="#assistant"><span data-icon="spark"></span><span>Ask Saathi</span></a>
-          <a href="#care"><span data-icon="heart"></span><span>Care circle</span></a>
-          <a href="#settings"><span data-icon="settings"></span><span>Settings</span></a>
+
+    <header class="appbar">
+      <div class="appbar-inner">
+        <a class="brand" href="#today" aria-label="Dawai Saathi home"><span class="brand-mark" data-art="logo"></span><span class="brand-name">Dawai Saathi<small lang="hi">दवाई साथी</small></span></a>
+        <nav class="app-nav" aria-label="Sections">
+          <a href="#today" aria-current="location"><span data-icon="home"></span><span data-i18n="nav.today">Today</span></a>
+          <a href="#schedule"><span data-icon="pill"></span><span data-i18n="nav.medicines">Medicines</span></a>
+          <a href="#assistant"><span data-icon="chat"></span><span data-i18n="nav.ask">Ask Saathi</span></a>
+          <a href="#care"><span data-icon="family"></span><span data-i18n="nav.family">Family</span></a>
+          <a href="#settings"><span data-icon="settings"></span><span data-i18n="nav.settings">Settings</span></a>
         </nav>
-        <button class="quick-button" id="open-commands"><span data-icon="search"></span><span>Quick actions</span><kbd>Ctrl K</kbd></button>
-        <div class="sidebar-bottom"><span class="avatar">A</span><div><strong>Asha’s household</strong><small>Sample profile</small></div></div>
-      </aside>
-
-      <main id="today" tabindex="-1">
-        <header class="topbar">
-          <a class="mobile-brand" href="#today" aria-label="Dawai Saathi home"><span class="brand-mark" data-icon="brand"></span></a><div class="top-date"><span data-icon="calendar"></span><time id="today-date"></time></div>
-          <div class="top-actions"><span class="demo-label"><i></i> Demo mode</span><button class="icon-button" id="tour-replay" aria-label="Show me around" title="Show me around" data-icon="help"></button><button class="icon-button command-mobile" aria-label="Quick actions" data-command-open data-icon="search"></button><button class="icon-button" id="audio-button" aria-label="Sound on" aria-pressed="true" data-icon="volume"></button></div>
-        </header>
-
-        <div class="welcome">
-          <div><h1>Namaste, Asha<span>.</span></h1><p>Let’s take care of today’s medicines.</p></div>
-          <div class="daily-tally" id="daily-tally"><span class="tally-ring" aria-hidden="true"><span class="tally-icon" data-icon="check-circle"></span></span><div><strong id="day-count">0 of 3 reported</strong><small>Today’s doses</small></div></div>
+        <div class="appbar-actions">
+          <button class="lang-pill" id="lang-open" aria-haspopup="dialog"><span data-icon="globe"></span><span id="lang-current">Hinglish</span></button>
+          <button class="icon-button" id="tour-replay" aria-label="Show me around" title="Show me around" data-icon="help"></button>
+          <button class="icon-button" id="audio-button" aria-label="Sound on" aria-pressed="true" data-icon="volume"></button>
         </div>
+      </div>
+    </header>
 
-        <div class="dashboard">
-          <div class="primary-column">
-            <section class="card soundbox" id="soundbox" aria-labelledby="soundbox-title">
-              <div class="card-head"><div class="heading-icon" data-icon="speaker"></div><div><h2 id="soundbox-title">Your soundbox</h2><p>Voice reminders for your daily routine</p></div><label class="language"><span class="sr-only">Voice language</span><span data-icon="globe"></span><select id="language"></select><span data-icon="chevron"></span></label></div>
-              <div class="device-stage" id="device-stage">
-                <div class="stage-ornament ornament-top" aria-hidden="true">✳</div><div class="stage-ornament ornament-bottom" aria-hidden="true">✦</div>
-                <div class="device-copy"><span id="box-state" class="device-status"><i></i><span>Ready</span></span><p lang="hi" aria-hidden="true">सुनिए, बोलिए।</p><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
-                <div class="device-art" aria-hidden="true"><div class="device-fallback"><div class="device-face"><div class="device-holes"></div><div class="device-dial"></div></div></div><div id="device-canvas" class="scene"></div></div>
-                <button class="device-touch" id="device-button" aria-label="Talk to your soundbox"><span data-icon="mic"></span></button>
-              </div>
-              <p class="caption" id="box-caption" role="status">Play the 9:00 AM reminder or try a sample phrase.</p>
-              <div class="sound-actions"><button class="button primary" id="remind"><span data-icon="play"></span><span>Play 9 AM reminder</span></button><button class="button outline" id="listen"><span data-icon="mic"></span><span>Talk to box</span></button></div>
-              <div id="confirm-fallback" hidden class="confirm-panel"><p id="fallback-copy"></p><button id="confirm-button" class="button primary">Confirm taken</button><button id="cancel-confirm" class="button outline">Cancel</button></div>
-              <div class="examples"><span class="examples-label">Try saying</span><div id="phrases" class="chips"></div></div>
-              <form class="entry" id="voice-form"><label class="sr-only" for="voice-input">Type a soundbox reply</label><input id="voice-input" placeholder="Or type your reply…" autocomplete="off" maxlength="180"><button class="icon-button send-button" aria-label="Send reply" data-icon="send"></button></form>
-            </section>
+    <main id="today" tabindex="-1">
+      <section class="hero">
+        <div>
+          <p class="hero-date"><time id="today-date"></time> · <span class="demo-tag" data-i18n="hero.demo">Demo household</span></p>
+          <h1 data-i18n="hero.greeting" data-name="Asha">Namaste, Asha</h1>
+          <p class="hero-sub" data-i18n="hero.subtitle">Let’s take care of today’s medicines.</p>
+        </div>
+        <div class="daily-tally" id="daily-tally">
+          <span class="tally-ring" aria-hidden="true"><span id="tally-number">0/3</span></span>
+          <div><strong id="day-count">0 of 3 reported taken</strong><small data-i18n="tally.caption">Today’s doses</small></div>
+        </div>
+      </section>
 
-            <section class="card schedule" id="schedule" tabindex="-1" aria-labelledby="schedule-title">
-              <div class="card-head"><div class="heading-icon mint" data-icon="calendar"></div><div><h2 id="schedule-title">Today’s medicines</h2><p>Sample prescription</p></div><button class="icon-button" id="stock-open" aria-label="Edit tablet counts" data-icon="edit"></button></div>
-              <div id="schedule-rows" class="schedule-rows"></div>
-            </section>
+      <div class="dashboard">
+        <section class="card soundbox" id="soundbox" aria-labelledby="soundbox-title">
+          <div class="card-head">
+            <span class="heading-icon" data-icon="speaker"></span>
+            <div><h2 id="soundbox-title" data-i18n="soundbox.title">Your soundbox</h2><p data-i18n="soundbox.subtitle">Voice reminders for your daily routine</p></div>
           </div>
-
-          <div class="companion-column">
-            <section class="card assistant" id="assistant" tabindex="-1" aria-labelledby="assistant-title">
-              <div class="assistant-head"><div class="assistant-copy"><span class="assistant-kicker"><span data-icon="spark"></span> YOUR VOICE COMPANION</span><h2 id="assistant-title">Ask Saathi<span>.</span></h2><p>Questions about your saved schedule, in your own words.</p></div><div class="mascot-art" aria-hidden="true"><div class="mascot-halo"></div><i class="mascot-deco one">✦</i><i class="mascot-deco two">✧</i><div class="mascot-fallback"><b></b><b></b><i></i></div><div id="mascot-canvas" class="scene"></div></div></div>
-              <div class="chat-body">
-                <div class="chat-log" id="chat-log" role="log" aria-label="Conversation" data-lenis-prevent>
-                  <div class="chat-message"><span class="message-icon" data-icon="spark"></span><div><p>Namaste! I can look up when a dose is scheduled, how it relates to meals, or how many tablets you have left.</p><small><span data-icon="book"></span> Sample schedule</small></div></div>
-                </div>
-                <div class="chips chat-chips" aria-label="Suggested questions"><button type="button" data-chat="What’s my schedule today?">My schedule</button><button type="button" data-chat="How many sugar tablets are left?">Check stock</button></div>
-                <form class="entry chat-entry" id="chat-form"><label class="sr-only" for="chat-input">Ask Saathi a question</label><input id="chat-input" placeholder="Ask about your routine…" autocomplete="off" maxlength="240"><button class="icon-button send-button" aria-label="Send question" data-icon="send"></button></form>
-                <p class="chat-note"><span data-icon="shield"></span> Uses your sample schedule for answers</p>
-              </div>
-            </section>
-
-            <section class="card activity" id="care" tabindex="-1" aria-labelledby="care-title">
-              <div class="card-head"><div class="heading-icon peach" data-icon="heart"></div><div><h2 id="care-title">Care circle</h2><p>Caregiver and chemist previews</p></div></div>
-              <div class="activity-tabs" role="group" aria-label="Filter care activity"><button data-filter="family" aria-pressed="true">Family updates</button><button data-filter="refills" aria-pressed="false">Refills <span id="ticket-count" hidden></span></button></div>
-              <div id="activity-feed"></div>
-            </section>
-          </div>
-
-          <section class="card settings" id="settings" tabindex="-1" aria-labelledby="settings-title">
-            <div class="card-head"><div class="heading-icon" data-icon="settings"></div><div><h2 id="settings-title">Demo settings</h2><p>Adjust how you try the soundbox</p></div></div>
-            <div class="settings-grid">
-              <label class="setting"><span><strong>Simulate a noisy room</strong><small>Try what happens when the box can’t hear clearly</small></span><input type="checkbox" id="noise"></label>
-              <label class="setting"><span><strong>Larger text</strong><small>Increase the interface text size</small></span><input type="checkbox" id="large-text"></label>
+          <div class="device-stage" id="device-stage">
+            <div class="device-copy">
+              <span id="box-state" class="device-status"><i data-icon="wave"></i><span>Ready</span></span>
+              <p class="device-hint" id="device-hint" data-i18n="soundbox.hint">Listen, then speak.</p>
+              <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
             </div>
-            <details class="inspector"><summary>Speech inspector</summary><dl id="speech-debug"></dl></details>
-            <p class="microcopy">Your demo preferences and activity stay in this browser. Browser speech recognition may use your browser provider’s speech service.</p>
-            <div class="settings-footer"><span id="saved-indicator" role="status"></span><div class="settings-buttons"><button class="button outline" data-tour-replay><span data-icon="help"></span><span>Show me around</span></button><button class="button outline" id="reset-open">Reset demo data</button></div></div>
-          </section>
-        </div>
-        <footer class="footer"><span lang="hi">दवाई साथी</span><span>Voice-first medicine routines</span></footer>
-      </main>
-    </div>
+            <div class="device-art" aria-hidden="true"><div class="device-fallback"><div class="device-face"><div class="device-holes"></div><div class="device-dial"></div></div></div><div id="device-canvas" class="scene"></div></div>
+            <button class="device-touch" id="device-button" aria-label="Talk to your soundbox"><span data-icon="mic"></span></button>
+          </div>
+          <p class="caption" id="box-caption" role="status">Play the 9:00 AM reminder or try a sample phrase.</p>
+          <div class="sound-actions">
+            <button class="button primary" id="remind"><span data-icon="play"></span><span data-i18n="btn.remind">Play 9 AM reminder</span></button>
+            <button class="button outline" id="listen"><span data-icon="mic"></span><span>Talk to box</span></button>
+          </div>
+          <div id="confirm-fallback" hidden class="confirm-panel"><p id="fallback-copy"></p><button id="confirm-button" class="button primary" data-i18n="fallback.confirm">Confirm taken</button><button id="cancel-confirm" class="button outline" data-i18n="fallback.cancel">Cancel</button></div>
+          <div class="examples"><span class="examples-label" data-i18n="examples.label">Try saying</span><div id="phrases" class="chips"></div></div>
+          <form class="entry" id="voice-form"><label class="sr-only" for="voice-input">Type a soundbox reply</label><input id="voice-input" data-i18n-placeholder="input.voice" placeholder="Or type your reply…" autocomplete="off" maxlength="180"><button class="icon-button send-button" aria-label="Send reply" data-icon="send"></button></form>
+        </section>
+
+        <section class="card assistant" id="assistant" tabindex="-1" aria-labelledby="assistant-title">
+          <div class="assistant-head">
+            <div class="assistant-copy"><span class="assistant-kicker" data-i18n="ask.kicker">Your medicine companion</span><h2 id="assistant-title" data-i18n="ask.title">Ask Saathi</h2><p data-i18n="ask.subtitle">Questions about your saved prescription, in your own words.</p></div>
+            <div class="mascot-art" aria-hidden="true"><div class="mascot-perch" data-art="parrot"></div></div>
+          </div>
+          <div class="chat-body">
+            <div class="chat-log" id="chat-log" role="log" aria-label="Conversation" data-lenis-prevent>
+              <div class="chat-message"><span class="message-icon" data-art="parrot"></span><div><p data-i18n="ask.welcome">Namaste! Ask me when a medicine is due, what it is for, or how many tablets are left.</p><small><span data-icon="book"></span> <span data-i18n="ask.note">Answers come only from your saved prescription</span></small></div></div>
+            </div>
+            <div class="chips chat-chips" aria-label="Suggested questions">
+              <button type="button" data-chat="schedule" data-i18n="ask.chip.schedule">My schedule</button>
+              <button type="button" data-chat="stock" data-i18n="ask.chip.stock">Tablets left</button>
+              <button type="button" data-chat="purpose" data-i18n="ask.chip.purpose">What is each medicine for?</button>
+            </div>
+            <form class="entry chat-entry" id="chat-form"><label class="sr-only" for="chat-input">Ask Saathi a question</label><button type="button" class="icon-button chat-mic" id="chat-mic" aria-label="Speak your question" data-icon="mic"></button><input id="chat-input" data-i18n-placeholder="ask.input" placeholder="Ask about your medicines…" autocomplete="off" maxlength="240"><button class="icon-button send-button" aria-label="Send question" data-icon="send"></button></form>
+            <p class="chat-note"><span data-icon="doctor"></span> <span data-i18n="ask.disclaimer">Saathi does not give medical advice. For health questions, it points you to your doctor.</span></p>
+          </div>
+        </section>
+
+        <section class="card schedule" id="schedule" tabindex="-1" aria-labelledby="schedule-title">
+          <div class="card-head">
+            <span class="heading-icon green" data-icon="pill"></span>
+            <div><h2 id="schedule-title" data-i18n="meds.title">Today’s medicines</h2><p data-i18n="meds.subtitle">Sample prescription</p></div>
+            <button class="icon-button" id="stock-open" aria-label="Edit tablet counts" data-icon="edit"></button>
+          </div>
+          <div id="schedule-rows" class="schedule-rows"></div>
+        </section>
+
+        <section class="card activity" id="care" tabindex="-1" aria-labelledby="care-title">
+          <div class="card-head">
+            <span class="heading-icon saffron" data-icon="family"></span>
+            <div><h2 id="care-title" data-i18n="family.title">Family &amp; chemist</h2><p data-i18n="family.subtitle">Updates your family and chemist would see</p></div>
+          </div>
+          <div class="activity-tabs" role="group" aria-label="Filter care activity"><button data-filter="family" aria-pressed="true" data-i18n="family.tab.updates">Family updates</button><button data-filter="refills" aria-pressed="false"><span data-i18n="family.tab.refills">Refills</span> <span id="ticket-count" hidden></span></button></div>
+          <div id="activity-feed"></div>
+          <div class="members">
+            <h3 data-i18n="family.members">Who gets updates</h3>
+            <div class="member"><span class="member-avatar rose">R</span><div><strong data-i18n="family.member.daughter">Riya (daughter)</strong><small data-i18n="family.member.daughter.role">Gets dose updates on WhatsApp (preview)</small></div></div>
+            <div class="member"><span class="member-avatar teal" data-icon="bag"></span><div><strong data-i18n="family.member.chemist">Sharma Medical (chemist)</strong><small data-i18n="family.member.chemist.role">Gets refill requests (preview)</small></div></div>
+          </div>
+        </section>
+
+        <section class="card settings" id="settings" tabindex="-1" aria-labelledby="settings-title">
+          <div class="card-head">
+            <span class="heading-icon" data-icon="settings"></span>
+            <div><h2 id="settings-title" data-i18n="settings.title">Settings</h2><p data-i18n="settings.subtitle">Language, voice and display</p></div>
+          </div>
+          <div class="settings-grid">
+            <label class="setting select-setting"><span><strong data-i18n="settings.language">Language</strong><small id="voice-name">Voice: browser default</small></span><select id="language"></select></label>
+            <label class="setting"><span><strong data-i18n="settings.noise">Simulate a noisy room</strong><small data-i18n="settings.noise.hint">Try what happens when the box can’t hear clearly</small></span><input type="checkbox" id="noise"></label>
+            <label class="setting"><span><strong data-i18n="settings.large">Larger text</strong><small data-i18n="settings.large.hint">Increase the interface text size</small></span><input type="checkbox" id="large-text"></label>
+          </div>
+          <details class="inspector"><summary data-i18n="settings.inspector">Speech inspector</summary><dl id="speech-debug"></dl></details>
+          <p class="microcopy"><span data-i18n="settings.privacy">Your demo preferences and activity stay in this browser.</span> <span id="speech-provider-note">Speech uses your browser’s built-in voices.</span></p>
+          <div class="settings-footer"><span id="saved-indicator" role="status"></span><div class="settings-buttons"><button class="button outline" data-tour-replay><span data-icon="help"></span><span data-i18n="settings.tour">Show me around</span></button><button class="button outline" id="reset-open" data-i18n="settings.reset">Reset demo data</button></div></div>
+        </section>
+      </div>
+      <footer class="footer"><span class="brand-mark small" data-art="logo"></span><span>Dawai Saathi · Voice-first medicine routines · Demo with a fictional prescription</span></footer>
+    </main>
+
+    <dialog id="lang-dialog" class="lang-dialog" aria-labelledby="lang-title">
+      <div class="lang-head"><span class="lang-parrot" data-art="parrot"></span><div><h2 id="lang-title" data-i18n="lang.title">Choose your language</h2><p data-i18n="lang.subtitle">Saathi will speak and listen in this language. You can change it anytime.</p></div></div>
+      <div class="lang-grid" id="lang-grid" role="radiogroup" aria-labelledby="lang-title"></div>
+      <div class="dialog-actions"><button class="button primary" id="lang-continue" data-i18n="lang.continue">Continue</button></div>
+    </dialog>
 
     <dialog id="commands" aria-labelledby="command-title">
       <div class="dialog-header"><h2 id="command-title">Quick actions</h2><button class="icon-button" data-close data-icon="close" aria-label="Close quick actions"></button></div>
@@ -108,9 +151,10 @@
       <p>This clears sample dose reports and refill tickets, and restores starting tablet counts. Your display and sound preferences are kept.</p>
       <div class="dialog-actions"><button class="button outline" data-close>Cancel</button><button class="button danger" id="reset-confirm">Reset demo data</button></div>
     </dialog>
+
     <dialog id="tour" class="tour" aria-labelledby="tour-title" aria-describedby="tour-text">
       <div id="tour-spotlight" class="tour-spotlight" aria-hidden="true"></div>
-      <div id="tour-mascot" class="tour-mascot" aria-hidden="true"><div class="tour-mascot-bob"><div class="mascot-fallback"><b></b><b></b><i></i></div><div class="scene"></div></div></div>
+      <div id="tour-mascot" class="tour-mascot" aria-hidden="true"><div class="tour-mascot-bob" data-art="parrot"></div></div>
       <div class="tour-card">
         <span id="tour-step" class="tour-step"></span>
         <h2 id="tour-title"></h2>

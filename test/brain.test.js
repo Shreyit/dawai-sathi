@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyAction, dayKey, doseId, freshState, loadState, normalize, phraseSets, reply, route } from '../src/brain.js'
+import { LANGUAGES, SAMPLE, applyAction, dayKey, doseId, freshState, loadState, normalize, phraseSets, reply, route } from '../src/brain.js'
+import { UI, t } from '../src/i18n.js'
 
 const morning = new Date('2026-11-30T03:30:00Z')
 const active = { activeId: 'sugar' }
 
-test('the sample phrases route through all four supported languages', () => {
+test('the three sample phrases route correctly in all 14 supported languages', () => {
+  assert.equal(Object.keys(LANGUAGES).length, 14)
+  assert.deepEqual(Object.keys(phraseSets), Object.keys(LANGUAGES))
   for (const [language, phrases] of Object.entries(phraseSets)) {
     assert.deepEqual(
       phrases.map(phrase => route(phrase, { ...active, source: 'sample' }).intent),
@@ -15,6 +18,163 @@ test('the sample phrases route through all four supported languages', () => {
   }
   assert.equal(normalize('  Haan, LE LI!  '), 'haan le li')
   assert.equal(normalize('गोळी'), 'गोळी')
+})
+
+// Each row covers a missed dose, symptom, side-effect question, medication change,
+// permission to take, and a plain denial in the language shown to the patient.
+const safetyExamples = {
+  en: ['I forgot my dose', 'I feel dizzy', 'What are the side effects?', 'Can I change my dose?', 'Should I take it?', 'I didn’t take it'],
+  mix: ['Dose lena bhool gaya', 'Mujhe chakkar aa raha hai', 'Iski side effects kya hain?', 'Kya dawa band kar doon?', 'Kya main le sakta hoon?', 'Abhi nahi li'],
+  hi: ['मैं दवा लेना भूल गया', 'मुझे चक्कर आ रहे हैं', 'इस दवा के दुष्प्रभाव क्या हैं?', 'क्या दवा बंद कर दूँ?', 'क्या मुझे यह दवा लेनी चाहिए?', 'मैंने अभी दवा नहीं ली'],
+  mr: ['औषध घ्यायला विसरलो', 'मला चक्कर येतेय', 'दुष्परिणाम काय आहेत?', 'औषध बंद करू का?', 'ही गोळी घ्यावी का?', 'मी अजून घेतली नाही'],
+  bn: ['ডোজ নিতে ভুলে গেছি', 'আমার মাথা ঘুরছে', 'পার্শ্বপ্রতিক্রিয়া কী?', 'ওষুধ বন্ধ করব?', 'এখন ওষুধ খেতে পারি?', 'আমি এখনও খাইনি'],
+  ta: ['மருந்து எடுக்க மறந்துவிட்டேன்', 'தலை சுற்றுகிறது', 'பக்க விளைவு என்ன?', 'மருந்தை நிறுத்தலாமா?', 'இதை இப்போது எடுக்கலாமா?', 'இன்னும் எடுக்கவில்லை'],
+  te: ['మందు తీసుకోవడం మర్చిపోయాను', 'తల తిరుగుతోంది', 'దుష్ప్రభావాలు ఏమిటి?', 'మందు మార్చాలా?', 'ఇప్పుడు తీసుకోవచ్చా?', 'నేను ఇంకా తీసుకోలేదు'],
+  kn: ['ಔಷಧ ತೆಗೆದುಕೊಳ್ಳಲು ಮರೆತೆ', 'ತಲೆ ತಿರುಗುತ್ತಿದೆ', 'ಅಡ್ಡ ಪರಿಣಾಮ ಏನು?', 'ಔಷಧ ನಿಲ್ಲಿಸಬಹುದಾ?', 'ಈಗ ತೆಗೆದುಕೊಳ್ಳಬಹುದಾ?', 'ಇನ್ನೂ ತೆಗೆದುಕೊಂಡಿಲ್ಲ'],
+  ml: ['മരുന്ന് കഴിക്കാൻ മറന്നു', 'തല ചുറ്റുന്നു', 'പാർശ്വഫലങ്ങൾ എന്താണ്?', 'മരുന്ന് നിർത്തണോ?', 'ഇപ്പോൾ കഴിക്കാമോ?', 'ഇതുവരെ കഴിച്ചിട്ടില്ല'],
+  gu: ['ડોઝ લેવાનું ભૂલી ગઈ', 'મને ચક્કર આવે છે', 'આડઅસર શું છે?', 'દવા બંધ કરું?', 'હવે દવા લઈ શકું?', 'મેં હજી દવા લીધી નથી'],
+  pa: ['ਮੈਂ ਦਵਾਈ ਲੈਣੀ ਭੁੱਲ ਗਿਆ', 'ਮੈਨੂੰ ਚੱਕਰ ਆ ਰਹੇ ਹਨ', 'ਕੀ ਇਸ ਦੇ ਮਾੜੇ ਅਸਰ ਹਨ?', 'ਦਵਾਈ ਬੰਦ ਕਰ ਦਿਆਂ?', 'ਕੀ ਮੈਂ ਹੁਣ ਦਵਾਈ ਲੈ ਸਕਦਾ ਹਾਂ?', 'ਮੈਂ ਹਾਲੇ ਦਵਾਈ ਨਹੀਂ ਲਈ'],
+  or: ['ମୁଁ ଔଷଧ ନେବାକୁ ଭୁଲିଗଲି', 'ମୋର ମୁଣ୍ଡ ବୁଲାଉଛି', 'ପାର୍ଶ୍ୱ ପ୍ରତିକ୍ରିୟା କଣ?', 'ଔଷଧ ବନ୍ଦ କରିବି କି?', 'ଏବେ ଔଷଧ ନେଇପାରିବି କି?', 'ମୁଁ ଏଯାଏ ନେଇନାହିଁ'],
+  ur: ['میں دوا لینا بھول گیا', 'مجھے چکر آ رہے ہیں', 'اس کے مضر اثرات کیا ہیں؟', 'کیا دوا بند کر دوں؟', 'کیا اب دوا لے سکتا ہوں؟', 'میں نے ابھی دوا نہیں لی'],
+  as: ['ঔষধ খাবলৈ পাহৰিলোঁ', 'মোৰ মূৰ ঘূৰিছে', 'পাৰ্শ্ব প্ৰতিক্ৰিয়া কি?', 'ঔষধ বন্ধ কৰিম নেকি?', 'এতিয়া ঔষধ খাব পাৰি নেকি?', 'মই এতিয়াও ঔষধ খোৱা নাই'],
+}
+
+const localizedIntents = {
+  en: ['I skipped this dose', 'How many tablets are left?', 'Which strip?', 'My schedule', 'Remind me later', 'What is this medicine for?'],
+  mix: ['Maine yeh dose skip ki', 'Kitni goli bachi hai?', 'Kaunsi patti?', 'Aaj ka schedule', 'Paanch minute baad', 'Yeh dawa kis liye hai?'],
+  hi: ['मैंने यह खुराक छोड़ दी', 'कितनी गोलियाँ बची हैं?', 'कौनसी पट्टी?', 'आज का समय', 'पाँच मिनट बाद', 'यह दवा किसलिए है'],
+  mr: ['मी ही मात्रा घेतली नाही', 'किती गोळ्या शिल्लक आहेत?', 'कुठली पट्टी?', 'आजची वेळ', 'पाच मिनिटांनंतर', 'हे औषध कशासाठी आहे?'],
+  bn: ['আমি ইচ্ছে করে এই ডোজটি বাদ দিয়েছি', 'কতগুলি ট্যাবলেট বাকি?', 'কোন প্যাকেট?', 'আমার সময়সূচি', 'পাঁচ মিনিট পরে', 'এই ওষুধ কিসের জন্য?'],
+  ta: ['இந்த வேளைக்கான மருந்தைத் தவிர்த்தேன்', 'எத்தனை மாத்திரைகள் உள்ளன?', 'எந்த அட்டை?', 'என் அட்டவணை', 'ஐந்து நிமிடங்கள் கழித்து', 'இந்த மருந்து எதற்காக?'],
+  te: ['ఈ మోతాదు తీసుకోకుండా వదిలేశాను', 'ఎన్ని మాత్రలు మిగిలాయి?', 'ఏ స్ట్రిప్?', 'నా పట్టిక', 'ఐదు నిమిషాల తర్వాత', 'ఈ మందు దేనికి?'],
+  kn: ['ಈ ಡೋಸ್ ಅನ್ನು ಬಿಟ್ಟುಬಿಟ್ಟೆ', 'ಎಷ್ಟು ಮಾತ್ರೆಗಳು ಉಳಿದಿವೆ?', 'ಯಾವ ಪಟ್ಟಿ?', 'ನನ್ನ ವೇಳಾಪಟ್ಟಿ', 'ಐದು ನಿಮಿಷಗಳ ನಂತರ', 'ಈ ಔಷಧ ಯಾವುದಕ್ಕಾಗಿ?'],
+  ml: ['ഈ ഡോസ് ഒഴിവാക്കി', 'എത്ര ഗുളികകൾ ബാക്കി?', 'ഏത് സ്ട്രിപ്പ്?', 'എന്റെ സമയപ്പട്ടിക', 'അഞ്ച് മിനിറ്റ് കഴിഞ്ഞ്', 'ഈ മരുന്ന് എന്തിനാണ്?'],
+  gu: ['મેં આ ડોઝ છોડી દીધો', 'કેટલી ગોળીઓ બાકી છે?', 'કઈ પટ્ટી?', 'મારું સમયપત્રક', 'પાંચ મિનિટ પછી', 'આ દવા શેના માટે છે?'],
+  pa: ['ਮੈਂ ਇਹ ਖੁਰਾਕ ਛੱਡ ਦਿੱਤੀ', 'ਕਿੰਨੀਆਂ ਗੋਲੀਆਂ ਬਾਕੀ ਹਨ?', 'ਕਿਹੜੀ ਪੱਤੀ?', 'ਮੇਰੀ ਸਮਾਂ-ਸੂਚੀ', 'ਪੰਜ ਮਿੰਟਾਂ ਬਾਅਦ', 'ਇਹ ਦਵਾਈ ਕਿਸ ਲਈ ਹੈ?'],
+  or: ['ମୁଁ ଏହି ମାତ୍ରା ନ ନେବାକୁ ବାଛିଲି', 'କେତେ ବଟିକା ବାକି?', 'କେଉଁ ପଟି?', 'ମୋ ସମୟସୂଚୀ', 'ପାଞ୍ଚ ମିନିଟ୍ ପରେ', 'ଏହି ଔଷଧ କଣ ପାଇଁ?'],
+  ur: ['میں نے جان بوجھ کر یہ خوراک نہیں لی', 'کتنی گولیاں باقی ہیں؟', 'کون سی پٹی؟', 'میرا شیڈول', 'پانچ منٹ بعد', 'یہ دوا کس لیے ہے؟'],
+  as: ['মই এই পালিটো ইচ্ছা কৰি নললোঁ', 'কিমান বড়ি বাকী আছে?', 'কোনটো পেকেট?', 'মোৰ সময়সূচী', 'পাঁচ মিনিটৰ পিছত', 'এই ঔষধ কিহৰ বাবে?'],
+}
+
+for (const [language, metadata] of Object.entries(LANGUAGES)) {
+  test(`${metadata.label}: clinical handoffs, denial, and strict dose writes`, () => {
+    const examples = safetyExamples[language]
+    for (const phrase of examples.slice(0, -1)) {
+      const mixed = `${phrase} ${phraseSets[language][1]}`
+      assert.equal(route(phrase, active).intent, 'clinical', phrase)
+      assert.equal(route(mixed, { ...active, readOnly: true }).intent, 'clinical', mixed)
+    }
+    const denial = examples.at(-1)
+    assert.equal(route(denial, active).intent, 'denied', denial)
+    const confirmation = phraseSets[language][1]
+    assert.equal(route(confirmation).intent, 'clarify')
+    assert.equal(route(`${confirmation}?`, active).intent, 'clarify')
+    assert.equal(route(confirmation, { ...active, readOnly: true }).intent, 'readOnly')
+    assert.notEqual(route(`${confirmation} ${denial}`, active).intent, 'taken')
+  })
+
+  test(`${metadata.label}: localized intents, replies, and UI catalog`, () => {
+    assert.deepEqual(
+      localizedIntents[language].map(phrase => route(phrase, active).intent),
+      ['skipped', 'stock', 'strip', 'schedule', 'snooze', 'purpose'],
+    )
+    assert.equal(route(localizedIntents[language][0]).intent, 'clarify')
+    assert.deepEqual(
+      [route(UI[language]['ask.chip.purpose'], active).intent, route(UI[language]['ask.chip.purpose'], active).medId],
+      ['purpose', null],
+    )
+    for (const intent of [
+      'reminder', 'timing', 'strip', 'taken', 'already', 'skipped', 'refill', 'clinical', 'clarify', 'noise',
+      'denied', 'snooze', 'help', 'source', 'stock', 'schedule', 'mic', 'fallback', 'purpose', 'readOnly',
+    ]) {
+      const message = reply(intent, language, SAMPLE[0])
+      assert.ok(message.trim(), intent)
+      assert.doesNotMatch(message, /undefined|\{\w+\}/u, intent)
+      if (['reminder', 'timing', 'taken', 'purpose'].includes(intent)) assert.ok(message.includes(SAMPLE[0].generic), intent)
+    }
+    assert.deepEqual(Object.keys(UI[language]), Object.keys(UI.en))
+    const placeholders = value => Array.from(value.matchAll(/\{\w+\}/gu), match => match[0]).sort()
+    for (const [key, english] of Object.entries(UI.en)) {
+      assert.ok(UI[language][key].trim(), key)
+      assert.deepEqual(placeholders(UI[language][key]), placeholders(english), key)
+    }
+  })
+}
+
+test('generic medicine aliases resolve to the saved prescription without affecting dose state', () => {
+  for (const [phrase, intent, medId] of [
+    ['what is metformin for', 'purpose', 'sugar'],
+    ['metformin ki goli kis liye hai', 'purpose', 'sugar'],
+    ['मेटफॉर्मिन किसलिए है', 'purpose', 'sugar'],
+    ['amlodipine kitni bachi hai', 'stock', 'bp'],
+    ['एम्लोडिपिन कितनी बची है', 'stock', 'bp'],
+    ['एटोरवास्टेटिन किसलिए है', 'purpose', 'night'],
+    ['What is atorvastatin for?', 'purpose', 'night'],
+  ]) {
+    const result = route(phrase, { ...active, readOnly: true })
+    assert.deepEqual([result.intent, result.medId], [intent, medId], phrase)
+  }
+  assert.equal(route('What is aspirin for?', active).intent, 'clarify')
+  assert.equal(route('Morning BP tablet before food?', active).intent, 'clarify')
+  assert.equal(route('Haan, le li', { ...active, source: 'mic', confidence: NaN }).intent, 'noise')
+  const state = freshState()
+  assert.equal(applyAction(state, 'purpose', 'sugar').state, state)
+  assert.match(reply('purpose', 'en', state.meds[0]), /Metformin 500 mg.*blood sugar.*doctor or pharmacist/u)
+  assert.match(reply('purpose', 'en', { ...state.meds[0], purpose: 'saved test purpose' }), /saved test purpose/u)
+  assert.match(reply('purpose', 'en', null, state.meds), /Metformin.*Amlodipine.*Atorvastatin/u)
+})
+
+test('language metadata, script hints, and UI fallback support integration', () => {
+  assert.deepEqual(Object.keys(UI), Object.keys(LANGUAGES))
+  for (const [language, hint] of Object.entries({
+    hi: 'Devanagari', mr: 'Devanagari', bn: 'Bengali', as: 'Assamese', ta: 'Tamil', te: 'Telugu',
+    kn: 'Kannada', ml: 'Malayalam', gu: 'Gujarati', pa: 'Gurmukhi', or: 'Odia', ur: 'Urdu',
+  })) {
+    assert.ok(route(phraseSets[language][1], active).mix.includes(hint), language)
+  }
+  assert.equal(LANGUAGES.ur.dir, 'rtl')
+  assert.equal(LANGUAGES.or.sarvam, 'od-IN')
+  assert.equal(LANGUAGES.as.sarvam, null)
+  assert.equal(t('xx', 'tour.done'), 'Start using')
+  assert.equal(t('xx', 'unknown.key'), 'unknown.key')
+  assert.equal(t('xx', 'tally.count', { taken: 0, total: 3 }), '0 of 3 reported taken')
+  assert.equal(t('ur', 'hero.greeting', { name: 'Asha' }), 'آداب، Asha')
+})
+
+test('prescription, speech, and caregiver labels render in all 14 languages', () => {
+  const english = {
+    'purpose.sugar': 'blood sugar',
+    'purpose.bp': 'blood pressure',
+    'purpose.night': 'cholesterol',
+    'soundbox.hint': 'Listen, then speak.',
+    'hero.demo': 'Demo household',
+    'ask.disclaimer': 'Saathi does not give medical advice. For health questions, it points you to your doctor.',
+    'settings.voice.label': 'Voice: {name}',
+    'settings.provider.browser': 'Speech uses your browser’s built-in voices. Add a free Sarvam AI key for natural Indian voices.',
+    'settings.provider.cloud': 'Speech uses natural Indian voices with automatic language detection.',
+    'family.members': 'Who gets updates',
+    'family.member.daughter': 'Riya (daughter)',
+    'family.member.daughter.role': 'Gets dose updates on WhatsApp (preview)',
+    'family.member.chemist': 'Sharma Medical (chemist)',
+    'family.member.chemist.role': 'Gets refill requests (preview)',
+    'feed.source.mic': 'by voice',
+    'feed.source.cloud': 'by voice',
+    'feed.source.sample': 'sample phrase',
+    'feed.source.text': 'typed reply',
+    'feed.source.button': 'confirm button',
+  }
+  for (const [key, value] of Object.entries(english)) assert.equal(UI.en[key], value, key)
+
+  for (const language of Object.keys(LANGUAGES)) {
+    for (const id of ['sugar', 'bp', 'night']) {
+      const purpose = t(language, `purpose.${id}`)
+      assert.ok(t(language, 'meds.for', { purpose }).includes(purpose), `${language}: ${id}`)
+    }
+    const voice = t(language, 'settings.voice.label', { name: 'Test voice' })
+    assert.ok(voice.includes('Test voice'), language)
+    assert.doesNotMatch(voice, /\{name\}/u, language)
+    assert.equal(t(language, 'feed.source.mic'), t(language, 'feed.source.cloud'), language)
+  }
 })
 
 test('clarification, negation, noise and medical advice cannot become dose reports', () => {

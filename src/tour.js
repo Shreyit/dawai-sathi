@@ -1,17 +1,9 @@
 import gsap from 'gsap'
-import { mountMascot } from './scenes.js'
 
 export const TOUR_KEY = 'dawai-saathi.tour'
 
-const steps = [
-  { target: null, title: 'Namaste! I’m Saathi', text: 'I help you remember your medicines. Let me show you around. It takes less than a minute.' },
-  { target: '#device-stage', title: 'This is your soundbox', text: 'It reminds you when a medicine is due and listens for your answer. Change its language from the menu just above.' },
-  { target: '#remind', title: 'Hear a reminder', text: 'Tap here to play the 9 AM reminder. Then simply say “Haan, le li” or “Yes, I took it”.' },
-  { target: '.examples', title: 'No microphone? No problem', text: 'Tap one of these phrases, or type your answer below. It works just like speaking.' },
-  { target: '#schedule', title: 'Today’s medicines', text: 'Each medicine shows its time, whether to take it before or after food, and how many tablets are left.' },
-  { target: '#assistant', title: 'Ask me questions', text: 'Ask about your schedule in your own words. For health worries, I will always point you to your doctor.' },
-  { target: '#care', title: 'Your family stays informed', text: 'When you report a dose, your family sees it here. When tablets run low, a refill request goes to the chemist.' },
-]
+const targets = [null, '#device-stage', '#remind', '.examples', '#schedule', '#assistant', '#care']
+const steps = targets.map((target, i) => ({ target, title: () => options.text(`tour.${i + 1}.title`), text: () => options.text(`tour.${i + 1}.text`) }))
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)')
 const $ = selector => document.querySelector(selector)
@@ -32,15 +24,10 @@ export function tourSeen() {
 }
 
 function say(text) {
-  const speech = window.speechSynthesis
-  if (!speech || !options.audio()) return
-  try {
-    speech.cancel()
-    const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = 'en-IN'
-    utterance.rate = 0.95
-    speech.speak(utterance)
-  } catch {}
+  if (!options.audio()) return
+  const bird = $('#tour-mascot')
+  bird.classList.add('talking')
+  Promise.resolve(options.say(text)).finally(() => bird.classList.remove('talking'))
 }
 
 function targetRect() {
@@ -157,16 +144,18 @@ function loop() {
 function render() {
   const step = steps[index]
   const last = index === steps.length - 1
-  $('#tour-step').textContent = `${index + 1} of ${steps.length}`
-  $('#tour-title').textContent = step.title
-  $('#tour-text').textContent = step.text
+  $('#tour-step').textContent = options.text('tour.step', { i: index + 1, n: steps.length })
+  $('#tour-title').textContent = step.title()
+  $('#tour-text').textContent = step.text()
   $('#tour-back').disabled = index === 0
-  $('#tour-next').textContent = last ? 'Start using' : 'Next'
+  $('#tour-back').textContent = options.text('tour.back')
+  $('#tour-skip').textContent = options.text('tour.skip')
+  $('#tour-next').textContent = last ? options.text('tour.done') : options.text('tour.next')
   $('#tour .tour-dots').innerHTML = steps.map((_, i) => `<i class="${i === index ? 'on' : ''}"></i>`).join('')
   const card = $('#tour .tour-card')
   if (!reduce.matches) gsap.fromTo(card, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out', overwrite: true })
   scrollToStep()
-  say(`${step.title}. ${step.text}`)
+  say(`${step.title()}. ${step.text()}`)
 }
 
 function go(delta) {
@@ -182,7 +171,7 @@ function finish() {
   const dialog = $('#tour')
   if (!dialog.open) return
   markTourDone()
-  window.speechSynthesis?.cancel()
+  options.stop?.()
   const close = () => {
     cancelAnimationFrame(frame)
     frame = undefined
@@ -229,10 +218,9 @@ export function startTour(config) {
   document.body.classList.add('touring')
   gsap.set('#tour .tour-card, #tour-spotlight', { opacity: 1 })
   dialog.showModal()
-  mountMascot($('#tour-mascot .scene'))
 
   const mascot = $('#tour-mascot')
-  const home = document.querySelector('.mascot-art')?.getBoundingClientRect()
+  const home = document.querySelector('.mascot-perch')?.getBoundingClientRect()
   const startX = home && home.bottom > 0 && home.top < innerHeight ? home.left : innerWidth - 120
   const startY = home && home.bottom > 0 && home.top < innerHeight ? home.top : innerHeight - 160
   gsap.set(mascot, { x: startX, y: startY })

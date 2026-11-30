@@ -25,4 +25,22 @@ npm run build    # production build in dist/
 npm run preview  # serve dist/
 ```
 
-The demo uses a fictional schedule and keeps its data in this browser's local storage. Use **Reset demo data** in Demo settings to start again. Browser speech recognition works in Chromium-based browsers. Sample phrases and typed replies use the same intent router and work everywhere.
+The demo uses a fictional schedule and keeps its data in this browser's local storage. Use **Reset demo data** in Settings to start again. Browser speech recognition works in Chromium-based browsers. Sample phrases and typed replies use the same intent router and work everywhere.
+
+## Voice and languages
+
+Dawai Saathi supports 14 language options: English, Hinglish, Hindi, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Punjabi, Odia, Urdu, and Assamese. First-time visitors choose a language, then a short tour by Mitthu the parrot shows them around. The interface text, spoken replies, and sample phrases follow the chosen language. The translations are machine drafts that still need review by native speakers.
+
+The app works without an API key. It uses the browser's speech recognition and picks the best available Indian female voice. Chrome and Edge give the best results, and Edge includes natural Indian voices such as Swara and Neerja.
+
+For natural Indian voices and automatic language detection while listening, add a free [Sarvam AI](https://dashboard.sarvam.ai) key:
+
+```sh
+cp .env.example .env.local   # then set SARVAM_API_KEY=...
+npm run dev
+```
+
+The key stays on the server. The browser calls `/api/tts`, `/api/stt`, and `/api/translate`. The Vite dev server serves these routes locally, and `api/*.js` provides them as Vercel functions in production, where you set `SARVAM_API_KEY` as an environment variable. Without a key, `/api/health` reports `sarvam: false` and the app uses browser speech.
+
+Safety: replies come only from the saved prescription. Missed-dose, symptom, and dose-change questions go to a doctor or pharmacist. Machine-translated input can answer questions, but it cannot record a dose directly. It shows the **Confirm taken** step instead.
+

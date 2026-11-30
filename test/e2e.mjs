@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
+import { t } from '../src/i18n.js'
 import { installSpeechStubs } from './e2e/speech.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -15,8 +16,11 @@ const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch
 const schedule = '#schedule-rows [data-dose]'
 const feed = '#activity-feed .feed-row'
 const fallback = '#confirm-fallback'
+const welcomeKey = 'dawai-saathi.welcome'
 const tourKey = 'dawai-saathi.tour'
 const tour = '#tour'
+const languageDialog = '#lang-dialog'
+const doseKeys = { Pending: 'dose.pending', Reported: 'dose.taken', Skipped: 'dose.skipped' }
 
 async function expectText(locator, expected) {
   const actual = (await locator.innerText()).trim()
@@ -40,10 +44,25 @@ const storage = page => page.evaluate(() => JSON.parse(localStorage.getItem('daw
 const browserTime = page => page.evaluate(() => Date.now())
 const utterances = page => page.evaluate(() => window.testSpeech.utterances)
 
-async function expectDose(page, id, status, stock) {
+async function expectBoxState(page, state, language = 'en') {
+  const label = t(language, `status.${state}`)
+  await page.locator('#box-state span').filter({ hasText: label }).waitFor()
+  await expectText(page.locator('#box-state span'), label)
+}
+
+async function expectUtterance(page, text, lang) {
+  await page.waitForFunction(
+    expected => window.testSpeech.utterances.some(utterance => (
+      utterance.text === expected.text && utterance.lang === expected.lang
+    )),
+    { text, lang },
+  )
+}
+
+async function expectDose(page, id, status, stock, language = 'en') {
   const row = page.locator(`${schedule}[data-dose="${id}"]`)
-  await expectText(row.locator('.dose-state'), status)
-  await expectText(row.locator('.dose-stock'), `${stock} left`)
+  await expectText(row.locator('.dose-state'), t(language, doseKeys[status]))
+  await expectText(row.locator('.dose-stock'), t(language, 'meds.left', { n: stock }))
 }
 
 async function expectPending(page) {
@@ -55,14 +74,15 @@ async function expectPending(page) {
   assert.equal(await page.locator('#ticket-count').isVisible(), false, 'Refill badge')
 }
 
-async function expectSugarReported(page, source, earliest) {
-  await expectText(page.locator('#box-state span'), 'Reported')
-  await expectText(page.locator('#day-count'), /^1 of 3\b/)
-  await expectDose(page, 'sugar', 'Reported', 13)
-  await expectDose(page, 'bp', 'Pending', 8)
-  await expectDose(page, 'night', 'Pending', 5)
+async function expectSugarReported(page, source, earliest, language = 'en') {
+  await expectBoxState(page, 'LOGGED', language)
+  await expectText(page.locator('#day-count'), t(language, 'tally.count', { taken: 1, total: 3 }))
+  await expectDose(page, 'sugar', 'Reported', 13, language)
+  await expectDose(page, 'bp', 'Pending', 8, language)
+  await expectDose(page, 'night', 'Pending', 5, language)
   assert.equal(await page.locator(feed).count(), 1, 'Family previews')
-  await expectText(page.locator(feed).locator('strong'), 'Sugar tablet reported taken')
+  await expectText(page.locator(feed).locator('strong'), t(language, 'feed.taken', { med: 'Sugar tablet' }))
+  await expectText(page.locator(feed).locator('.feed-source'), t(language, `feed.source.${source}`))
 
   const saved = await storage(page)
   assert.deepEqual(Object.values(saved.doses), ['taken'])
@@ -92,7 +112,7 @@ async function expectRefill(page) {
   await expectText(page.locator('#ticket-count'), '1')
   assert.ok(await page.locator('#ticket-count').isVisible())
   assert.equal(await page.locator(feed).count(), 1, 'Refill rows')
-  await expectText(page.locator(feed).locator('strong'), 'Sugar tablet')
+  await expectText(page.locator(feed).locator('strong'), 'Metformin 500 mg')
   await expectText(page.locator(feed).locator('small'), /Refill requested/)
   const { tickets } = await storage(page)
   assert.deepEqual(tickets.map(({ medId, status }) => ({ medId, status })), [{ medId: 'sugar', status: 'open' }])
@@ -118,25 +138,29 @@ function check(name, run, options = {}) {
 check('Initial load, three rows, 0 of 3, no console errors', async page => {
   await page.waitForLoadState('networkidle')
   assert.equal(await page.locator(schedule).count(), 3)
+  for (const [id, generic] of [
+    ['sugar', /^Metformin 500 mg\b/], ['bp', /^Amlodipine 5 mg\b/], ['night', /^Atorvastatin 10 mg\b/],
+  ]) await expectText(page.locator(`${schedule}[data-dose="${id}"] .dose-name strong`), generic)
   await expectPending(page)
 })
 
 check('9 AM reminder speaks before listening, then reads saved meal and strip details', async page => {
   await setEnglish(page)
   await page.locator('#listen').click()
-  await expectText(page.locator('#box-state span'), 'Listening')
+  await expectBoxState(page, 'LISTENING')
   await page.locator('#listen').click()
   await page.evaluate(() => { window.testSpeech.holdPlayback = true })
   await page.locator('#remind').click()
-  await expectText(page.locator('#box-state span'), 'Reminder')
+  await expectBoxState(page, 'REMINDING')
   await expectText(caption(page), /Sugar tablet after breakfast/)
+  await expectUtterance(page, await caption(page).innerText(), 'en-IN')
   assert.deepEqual((await utterances(page)).at(-1), { text: await caption(page).innerText(), lang: 'en-IN' })
   assert.equal(await page.evaluate(() => window.testSpeech.recognizers.length), 1, 'No new recognition during playback')
   await page.evaluate(() => {
     window.testSpeech.holdPlayback = false
     window.testSpeech.finishPlayback()
   })
-  await expectText(page.locator('#box-state span'), 'Listening')
+  await expectBoxState(page, 'LISTENING')
   assert.equal(await page.evaluate(() => window.testSpeech.recognizers.length), 2)
   await chip(page, 'Before or after food?').click()
   await expectText(caption(page), /Sugar tablet after breakfast/)
@@ -154,13 +178,13 @@ for (const [name, language, phrase] of [
   check(`${name} confirmation chip reports sugar once (14 → 13)`, async page => {
     await page.locator('#language').selectOption(language)
     await page.locator('#remind').click()
-    await expectDose(page, 'sugar', 'Pending', 14)
+    await expectDose(page, 'sugar', 'Pending', 14, language)
     const earliest = await browserTime(page)
     await chip(page, phrase).click()
-    await expectSugarReported(page, 'sample', earliest)
+    await expectSugarReported(page, 'sample', earliest, language)
     const first = await storage(page)
     await chip(page, phrase).click()
-    await expectSugarReported(page, 'sample', earliest)
+    await expectSugarReported(page, 'sample', earliest, language)
     assert.deepEqual(await storage(page), first, 'Repeating the chip leaves the saved record unchanged')
   })
 }
@@ -195,16 +219,16 @@ check('Explicit skip of the selected BP dose preserves tablet counts', async pag
 check('Noise retries expose Confirm taken, which writes exactly once', async page => {
   await setEnglish(page)
   await page.locator('#device-button').click()
-  await expectText(page.locator('#box-state span'), 'Listening')
+  await expectBoxState(page, 'LISTENING')
   await expectPending(page)
   await page.locator('#noise').check()
   await say(page, 'Yes, I took it')
-  await expectText(page.locator('#box-state span'), 'Try again')
+  await expectBoxState(page, 'RETRY_NOISE')
   assert.equal(await page.locator(fallback).isVisible(), false, 'First unclear turn')
   await expectPending(page)
   await chip(page, 'Yes, I took it').click()
-  await expectText(page.locator('#box-state span'), 'Try again')
   await page.locator(fallback).waitFor({ state: 'visible' })
+  await expectBoxState(page, 'RETRY_NOISE')
   await expectText(page.locator('#fallback-copy'), /Sugar tablet.*Press Confirm taken only if you already took it/)
   await expectPending(page)
   const earliest = await browserTime(page)
@@ -222,8 +246,10 @@ check('Fallback announcement speaks the selected dose and button instruction', a
   await setEnglish(page)
   await page.locator('#noise').check()
   await say(page, 'Yes, I took it')
+  await expectBoxState(page, 'RETRY_NOISE')
   await say(page, 'Yes, I took it')
   await page.locator(fallback).waitFor({ state: 'visible' })
+  await expectUtterance(page, await page.locator('#fallback-copy').innerText(), 'en-IN')
   const spoken = (await utterances(page)).map(({ text }) => text).join(' ')
   assert.match(spoken, /Sugar tablet.*Confirm taken.*(?:already took|have taken)/i)
 })
@@ -233,7 +259,7 @@ check('Low-confidence microphone result and timeout retry without writes', async
   await page.clock.install()
   await page.locator('#listen').click()
   await page.evaluate(() => window.testSpeech.recognizers.at(-1).result('Yes, I took it', 0.4))
-  await expectText(page.locator('#box-state span'), 'Try again')
+  await expectBoxState(page, 'RETRY_NOISE')
   await expectInspector(page, { 'Raw transcript': 'Yes, I took it', Input: 'mic', Confidence: '40%', Intent: 'noise' })
   assert.equal(await page.locator(fallback).isVisible(), false)
   await expectPending(page)
@@ -259,11 +285,11 @@ check('Duplicate recognizer callbacks report the selected dose once', async page
 check('Changing the selected dose ignores stale recognizer callbacks', async page => {
   await setEnglish(page)
   await page.locator('#listen').click()
-  await expectText(page.locator('#box-state span'), 'Listening')
+  await expectBoxState(page, 'LISTENING')
   await page.locator('[data-dose="bp"]').click()
   assert.equal(await page.locator('[data-dose="bp"]').getAttribute('aria-pressed'), 'true')
   await page.evaluate(() => window.testSpeech.recognizers[0].result('Yes, I took it', 0.98))
-  await expectText(caption(page), /Selected Blood pressure tablet/)
+  await expectText(caption(page), /Selected Amlodipine 5 mg/)
   await expectPending(page)
 })
 
@@ -349,11 +375,46 @@ check('Ask Saathi reads saved sugar stock and cannot report a dose', async page 
   const initial = await storage(page)
   await ask(page, 'How many sugar tablets are left?')
   await expectText(answer(page).locator('p'), /Sugar tablet is 11 tablets/)
-  await expectText(answer(page).locator('small'), 'Sample schedule')
+  await expectText(answer(page).locator('small'), 'From your prescription')
   await ask(page, 'Haan, le li')
-  await expectText(answer(page).locator('p'), /use the soundbox controls/)
+  await expectText(answer(page).locator('p'), /use the soundbox/)
   await expectDose(page, 'sugar', 'Pending', 11)
   assert.deepEqual(await storage(page), initial)
+})
+
+check('Ask Saathi purpose chip reads all three generic medicines aloud without writes', async page => {
+  const initial = await storage(page)
+  await page.locator('[data-chat="purpose"]').click()
+  const message = answer(page).locator('p')
+  for (const generic of [/Metformin 500 mg/u, /Amlodipine 5 mg/u, /Atorvastatin 10 mg/u]) {
+    await expectText(message, generic)
+  }
+  await expectText(answer(page).locator('small'), 'From your prescription')
+  await expectUtterance(page, await message.innerText(), 'en-IN')
+  assert.deepEqual(await storage(page), initial)
+})
+
+check('Ask Saathi microphone answers a spoken question using the saved prescription', async page => {
+  const initial = await storage(page)
+  const microphone = page.getByRole('button', { name: 'Speak your question' })
+  await microphone.click()
+  assert.equal(await microphone.getAttribute('aria-pressed'), 'true')
+  await page.evaluate(() => window.testSpeech.recognizers.at(-1).result('What is metformin for?', 0.98))
+  const message = answer(page).locator('p')
+  await expectText(message, /Metformin 500 mg.*for blood sugar/u)
+  await expectUtterance(page, await message.innerText(), 'en-IN')
+  assert.equal(await microphone.getAttribute('aria-pressed'), 'false')
+  assert.deepEqual(await storage(page), initial)
+})
+
+check('Speech API reports browser fallback and rejects TTS without a key', async page => {
+  const health = await page.request.get(new URL('/api/health', page.url()).href)
+  assert.equal(health.status(), 200)
+  assert.deepEqual(await health.json(), { sarvam: false })
+  const tts = await page.request.post(new URL('/api/tts', page.url()).href, {
+    data: { text: 'Test speech', language: 'en-IN' },
+  })
+  assert.equal(tts.status(), 501)
 })
 
 check('Keyboard controls work with sound muted and large text enabled', async page => {
@@ -375,18 +436,23 @@ check('Keyboard controls work with sound muted and large text enabled', async pa
   assert.ok(await fontSize() > initialSize, 'Root font size increases')
   await page.locator('#remind').focus()
   await page.keyboard.press('Enter')
-  await expectText(caption(page), /breakfast ke baad/)
+  await expectText(caption(page), /after breakfast/)
   assert.equal((await utterances(page)).length, 0, 'Muted reminder still has a caption')
   await expectPending(page)
 })
 
-check('Mobile 390×844 has no horizontal page scroll', async page => {
-  await page.waitForLoadState('networkidle')
-  const { scrollWidth, width } = await page.evaluate(() => ({
-    scrollWidth: document.scrollingElement.scrollWidth, width: innerWidth,
+async function expectMobileWithoutOverflow(page) {
+  const { scrollWidth, width, height } = await page.evaluate(() => ({
+    scrollWidth: document.scrollingElement.scrollWidth, width: innerWidth, height: innerHeight,
   }))
   assert.equal(width, 390, 'Mobile layout viewport width')
+  assert.equal(height, 844, 'Mobile layout viewport height')
   assert.ok(scrollWidth <= width, `Page scrollWidth ${scrollWidth}px exceeds viewport ${width}px`)
+}
+
+check('Mobile 390×844 has no horizontal page scroll', async page => {
+  await page.waitForLoadState('networkidle')
+  await expectMobileWithoutOverflow(page)
 }, { viewport: mobile })
 
 for (const [name, viewport] of [['desktop', desktop], ['mobile', mobile]]) {
@@ -397,11 +463,11 @@ for (const [name, viewport] of [['desktop', desktop], ['mobile', mobile]]) {
   }, { viewport })
 }
 
-async function expectTourStep(page, step) {
+async function expectTourStep(page, step, language = 'en') {
   await page.locator(`${tour}:modal`).waitFor({ state: 'visible', timeout: 2000 })
   await page.waitForFunction(
     expected => document.querySelector('#tour-step')?.textContent.trim() === expected,
-    `${step} of 7`,
+    t(language, 'tour.step', { i: step, n: 7 }),
     { timeout: 2000 },
   )
 }
@@ -420,12 +486,88 @@ async function expectNoAutoTour(page) {
   )
 }
 
+async function choosePickerLanguage(page, language) {
+  await page.locator(`${languageDialog}:modal`).waitFor({ state: 'visible' })
+  const option = page.locator(`${languageDialog} .lang-option[data-lang="${language}"]`)
+  await option.click()
+  assert.equal(await option.getAttribute('aria-checked'), 'true')
+  await page.locator('#lang-continue').click()
+  await page.locator(languageDialog).waitFor({ state: 'hidden' })
+}
+
+check('First visit shows 14 languages and Continue opens the Tamil tour', async page => {
+  const picker = page.locator(`${languageDialog}:modal`)
+  await picker.waitFor({ state: 'visible', timeout: 2000 })
+  const locales = await picker.getByRole('radio').evaluateAll(options => options.map(option => option.dataset.lang))
+  assert.deepEqual([...locales].sort(), ['as', 'bn', 'en', 'gu', 'hi', 'kn', 'mix', 'ml', 'mr', 'or', 'pa', 'ta', 'te', 'ur'])
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), welcomeKey), null)
+  assert.equal(await page.locator(tour).evaluate(dialog => dialog.open), false)
+  await choosePickerLanguage(page, 'ta')
+  assert.equal(await page.locator('html').getAttribute('lang'), 'ta')
+  assert.equal((await storage(page)).prefs.language, 'ta')
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), welcomeKey), 'done')
+  await expectText(page.locator('#soundbox-title'), /\p{Script=Tamil}/u)
+  await expectTourStep(page, 1, 'ta')
+  await expectText(page.locator('#tour-title'), /\p{Script=Tamil}/u)
+  await page.locator('#tour-skip').click()
+  await expectTourDone(page)
+}, { firstVisitWelcome: true, firstVisitTour: true, savedLanguage: null })
+
+check('Escape closes the first-visit language picker and saves welcome completion', async page => {
+  await page.locator(`${languageDialog}:modal`).waitFor({ state: 'visible', timeout: 2000 })
+  await page.keyboard.press('Escape')
+  await page.locator(languageDialog).waitFor({ state: 'hidden' })
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), welcomeKey), 'done')
+  await page.reload()
+  await assert.rejects(
+    page.locator(`${languageDialog}[open]`).waitFor({ state: 'attached', timeout: 2100 }),
+    { name: 'TimeoutError' },
+    'A completed welcome should stay closed after reload',
+  )
+}, { firstVisitWelcome: true, savedLanguage: null })
+
+check('The app bar and Ctrl+K Change language action reopen the picker', async page => {
+  await page.locator('#lang-open').click()
+  const picker = page.locator(`${languageDialog}:modal`)
+  await picker.waitFor({ state: 'visible' })
+  assert.equal(await picker.locator('[data-lang="en"]').getAttribute('aria-checked'), 'true')
+  await page.keyboard.press('Escape')
+  await picker.waitFor({ state: 'hidden' })
+  await page.keyboard.press('Control+k')
+  await page.locator('#commands:modal').getByRole('button', { name: 'Change language', exact: true }).click()
+  await picker.waitFor({ state: 'visible' })
+  await page.keyboard.press('Escape')
+  await picker.waitFor({ state: 'hidden' })
+})
+
+for (const [language, name, dir, script] of [
+  ['ta', 'Tamil', 'ltr', /\p{Script=Tamil}/u],
+  ['ur', 'Urdu', 'rtl', /\p{Script=Arabic}/u],
+]) {
+  check(`${name} mobile dashboard sets ${dir} and has no horizontal overflow`, async page => {
+    await page.locator('#lang-open').click()
+    await choosePickerLanguage(page, language)
+    const html = page.locator('html')
+    assert.equal(await html.getAttribute('lang'), language)
+    assert.equal(await html.getAttribute('dir'), dir)
+    await expectText(page.locator('#soundbox-title'), script)
+    await page.waitForLoadState('networkidle')
+    await expectMobileWithoutOverflow(page)
+    await page.locator('#lang-open').click()
+    const picker = page.locator(`${languageDialog}:modal`)
+    await picker.waitFor({ state: 'visible' })
+    assert.equal(await picker.locator(`[data-lang="${language}"]`).getAttribute('aria-checked'), 'true')
+    await page.keyboard.press('Escape')
+  }, { viewport: mobile })
+}
+
 const firstVisit = { firstVisitTour: true, reducedMotion: 'no-preference' }
 
 check('First visit opens the modal tour, Back works, and finishing persists across reload', async page => {
   const dialog = page.locator(tour)
   const back = dialog.getByRole('button', { name: 'Back', exact: true })
   await expectTourStep(page, 1)
+  await expectText(dialog.locator('#tour-title'), 'Namaste! I’m Mitthu')
   assert.equal(await page.evaluate(key => localStorage.getItem(key), tourKey), null)
   assert.ok(await back.isDisabled())
   for (const id of ['#tour-title', '#tour-text']) {
@@ -471,7 +613,7 @@ check('Top-bar replay and quick action reopen at step 1 after completion', async
   await expectTourStep(page, 2)
   await page.locator('#tour-skip').click()
   await expectTourDone(page)
-  await page.locator('#open-commands').click()
+  await page.keyboard.press('Control+k')
   await page.locator('#commands').getByRole('button', { name: 'Show me around', exact: true }).click()
   await expectTourStep(page, 1)
   await page.locator('#tour-skip').click()
@@ -503,22 +645,20 @@ check('Mobile tour card stays within 390×844 with no horizontal overflow at eve
   await expectTourDone(page)
 }, { ...firstVisit, viewport: mobile })
 
-check('Mobile bottom navigation shows five fixed, in-viewport targets at least 44px tall', async page => {
-  const nav = page.locator('.sidebar nav')
+check('Mobile bottom navigation itself is fixed and has five in-viewport targets at least 44px tall', async page => {
+  const nav = page.locator('nav.app-nav')
   const links = nav.getByRole('link')
   assert.equal(await links.count(), 5)
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
   const layout = await nav.evaluate(element => {
-    let bar = element
-    while (bar && getComputedStyle(bar).position !== 'fixed') bar = bar.parentElement
-    const style = getComputedStyle(bar ?? element)
+    const style = getComputedStyle(element)
     const bounds = [...element.querySelectorAll('a')].map(link => link.getBoundingClientRect().toJSON())
     return { position: style.position, bottom: style.bottom, bounds, width: innerWidth, height: innerHeight }
   })
   assert.equal(layout.width, 390)
   assert.equal(layout.height, 844)
   assert.equal(layout.position, 'fixed')
-  assert.notEqual(layout.bottom, 'auto')
+  assert.equal(layout.bottom, '0px')
   for (const [index, rect] of layout.bounds.entries()) {
     assert.ok(await links.nth(index).isVisible(), `Tab ${index + 1} is visible`)
     assert.ok(rect.height >= 44, `Tab ${index + 1} has a 44px tap target`)
@@ -537,16 +677,27 @@ check('First-visit tour remains operable with reduced motion', async page => {
 }, { firstVisitTour: true })
 
 async function runCheck(browser, url, { run, options }) {
-  const { recognition = 'available', synthesis = true, viewport = desktop, firstVisitTour = false, reducedMotion = 'reduce' } = options
-  // Each context has its own empty localStorage.
+  const {
+    recognition = 'available', synthesis = true, viewport = desktop, firstVisitTour = false,
+    firstVisitWelcome = false, savedLanguage = 'en', reducedMotion = 'reduce',
+  } = options
   const context = await browser.newContext({ ...viewport, reducedMotion, timezoneId: 'Asia/Kolkata' })
   try {
     await context.addInitScript(installSpeechStubs, { recognition, synthesis })
-    if (!firstVisitTour) {
-      await context.addInitScript(key => {
+    await context.addInitScript(({ flags, savedLanguage }) => {
+      for (const key of flags) {
         if (localStorage.getItem(key) === null) localStorage.setItem(key, 'done')
-      }, tourKey)
-    }
+      }
+      const key = 'dawai-saathi.v1'
+      if (savedLanguage && localStorage.getItem(key) === null) {
+        localStorage.setItem(key, JSON.stringify({ version: 1, prefs: { language: savedLanguage, audio: true, text: false } }))
+      }
+    }, {
+      flags: [!firstVisitWelcome && welcomeKey, !firstVisitTour && tourKey].filter(Boolean),
+      savedLanguage,
+    })
+    // Use the page's local font fallbacks so geometry and console checks work offline.
+    await context.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }))
     const page = await context.newPage()
     const errors = []
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
@@ -554,7 +705,7 @@ async function runCheck(browser, url, { run, options }) {
     page.setDefaultTimeout(5000)
     const response = await page.goto(url, { timeout: 15000 })
     assert.ok(response?.ok(), `Page request returned ${response?.status()}`)
-    if (firstVisitTour) await expectTourStep(page, 1)
+    if (firstVisitTour && !firstVisitWelcome) await expectTourStep(page, 1, savedLanguage ?? 'mix')
     await page.locator(schedule).first().waitFor()
     await run(page)
     assert.deepEqual(errors, [], 'Browser console errors')
@@ -577,10 +728,18 @@ async function main() {
   let browser
   try {
     cacheDir = await mkdtemp(join(tmpdir(), 'dawai-saathi-e2e-'))
-    server = await createServer({
-      root, cacheDir, logLevel: 'error',
-      server: { host: '127.0.0.1', port: 0, strictPort: true, watch: null, fs: { allow: [root, cacheDir] } },
-    })
+    const previousKey = process.env.SARVAM_API_KEY
+    process.env.SARVAM_API_KEY = ''
+    try {
+      // Vite's speech middleware captures the environment when it is configured.
+      server = await createServer({
+        root, cacheDir, logLevel: 'error',
+        server: { host: '127.0.0.1', port: 0, strictPort: true, watch: null, fs: { allow: [root, cacheDir] } },
+      })
+    } finally {
+      if (previousKey === undefined) delete process.env.SARVAM_API_KEY
+      else process.env.SARVAM_API_KEY = previousKey
+    }
     await server.listen()
     const { port } = server.httpServer.address()
     browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? defaultChrome, headless: true })
