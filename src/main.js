@@ -560,7 +560,7 @@ function renderPreferences() {
     const button = document.createElement('button')
     button.type = 'button'
     button.textContent = phrase
-    button.addEventListener('click', () => processInput(phrase, 'sample'))
+    button.addEventListener('click', () => { if (once(`chip:${phrase}`)) processInput(phrase, 'sample') })
     return button
   }))
   renderSchedule()
@@ -609,12 +609,21 @@ function renderContacts() {
   }).join('')
 }
 
+// Ignores a repeat of the same action within a short window (double taps, double Enter).
+const recent = new Map()
+function once(key, ms = 700) {
+  const now = Date.now()
+  if (now - (recent.get(key) ?? 0) < ms) return false
+  recent.set(key, now)
+  return true
+}
+
 function bindEntry(form, input, submit) {
   $(form).addEventListener('submit', event => {
     event.preventDefault()
     const target = $(input)
     const value = target.value.trim()
-    if (!value) return
+    if (!value) return  // the field is cleared below, so a double tap on Send submits nothing twice
     target.value = ''
     submit(value)
   })
@@ -860,7 +869,7 @@ function bindUI() {
     renderPreferences()
     persist('Text size saved')
   })
-  $('#remind').addEventListener('click', () => remind())
+  $('#remind').addEventListener('click', () => { if (once('remind')) remind() })
   $('#listen').addEventListener('click', toggleListening)
   $('#device-button').addEventListener('click', toggleListening)
   $('#chat-mic').addEventListener('click', toggleChatListening)
@@ -904,6 +913,7 @@ function bindUI() {
     $('#schedule-rows').querySelector(`[data-dose="${id}"]`)?.focus({ preventScroll: true })
   })
   $('#confirm-button').addEventListener('click', () => {
+    if (!once('confirm', 1500)) return
     const mode = fallbackDose
     if (!mode || mode.day !== dayKey() || activeId !== mode.id || doseStatus(mode.id) !== 'pending') return closeFallback()
     stopSession()
@@ -916,7 +926,7 @@ function bindUI() {
   $('#cancel-confirm').addEventListener('click', closeFallback)
   bindEntry('#voice-form', '#voice-input', value => processInput(value, 'text'))
   bindEntry('#chat-form', '#chat-input', ask)
-  $$('[data-chat]').forEach(button => button.addEventListener('click', () => askCanned(button.dataset.chat)))
+  $$('[data-chat]').forEach(button => button.addEventListener('click', () => { if (once(`ask:${button.dataset.chat}`)) askCanned(button.dataset.chat) }))
   $$('[data-filter]').forEach(button => button.addEventListener('click', () => { careFilter = button.dataset.filter; renderCare() }))
   $('#activity-feed').addEventListener('click', event => {
     const medId = event.target.closest('[data-dispatch]')?.dataset.dispatch
@@ -1003,6 +1013,15 @@ watchSections()
 document.body.dataset.view = VIEWS[location.hash] ?? 'today'
 setNav(location.hash && VIEWS[location.hash] ? (location.hash === '#soundbox' ? '#today' : location.hash) : '#today')
 addEventListener('resize', moveIndicator)
+document.addEventListener('focusin', event => {
+  if (!event.target.matches('input:not([type="checkbox"]), select, textarea') || !phone.matches) return
+  document.body.classList.add('typing')
+  setTimeout(() => event.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300)
+})
+document.addEventListener('focusout', () => setTimeout(() => {
+  if (!document.activeElement?.matches?.('input:not([type="checkbox"]), select, textarea')) document.body.classList.remove('typing')
+}, 50))
+if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(() => {})
 document.fonts?.ready.then(moveIndicator)
 addEventListener('pointermove', event => parrot?.lookAt(event.clientX, event.clientY), { passive: true })
 // Tap ripple on interactive controls.
