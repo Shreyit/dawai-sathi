@@ -5,3 +5,4 @@ dist/
 test/e2e/screenshots/
 .env.local
 .env
+mcp/household.json

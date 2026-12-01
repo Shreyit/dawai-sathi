@@ -1,5 +1,6 @@
 import './style.css'
-import { LANGUAGES, SAMPLE, applyAction, dayKey, doseId, freshState, loadState, phraseSets, reply, route } from './brain.js'
+import { LANGUAGES, SAMPLE, applyAction, dayKey, doseId, freshState, loadState, phraseSets, reply, route, whatsappText } from './brain.js'
+import { AMBULANCE, EMERGENCY, ESANJEEVANI, indianMobile, pharmacyLinks, telLink, whatsappLink } from './connect.js'
 import { t } from './i18n.js'
 import { icon } from './icons.js'
 import { LOGO, PARROT } from './art.js'
@@ -58,6 +59,40 @@ function toast(message) {
   toastTimer = setTimeout(() => node.classList.remove('show'), 2200)
 }
 
+const contact = who => state.contacts?.[who] ?? freshState().contacts?.[who] ?? { name: who, phone: '' }
+
+// Link sets for a reply. Each entry is a tap-to-confirm link or an in-app action.
+function linksFor(kind, { medId, target } = {}) {
+  const med = medFor(medId) ?? medFor(activeId)
+  const code = language()
+  const vars = person => ({ patient: state.patient ?? 'Asha', name: contact(person).name, chemist: contact('chemist').name, doctor: contact('doctor').name, medicine: med?.generic ?? med?.name ?? '', time: timeFormatter.format(new Date()) })
+  const call = person => telLink(contact(person).phone)
+    ? { label: tr('connect.call', { name: contact(person).name }), href: telLink(contact(person).phone), icon: 'phone' }
+    : { label: tr('connect.addnumber', { name: contact(person).name }), action: 'contacts', icon: 'user-plus' }
+  const chat = (person, kindText) => ({ label: tr('connect.whatsapp', { name: contact(person).name }), href: whatsappLink(contact(person).phone, whatsappText(kindText, code, vars(person))), icon: 'whatsapp', tone: 'whatsapp' })
+  switch (kind) {
+    case 'call': return target === 'chemist' ? [call('chemist'), chat('chemist', 'refill')] : [call(target), chat(target, 'family')]
+    case 'refill': return [chat('chemist', 'refill'), { label: tr('connect.order'), action: 'order', icon: 'cart' }]
+    case 'order': return med ? pharmacyLinks(med.generic ?? med.name).map(link => ({ label: link.name, href: link.url, icon: 'external' })) : []
+    case 'clinical': return [call('doctor'), { label: tr('connect.esanjeevani'), href: ESANJEEVANI, icon: 'doctor' }, { label: tr('connect.emergency'), href: `tel:${EMERGENCY}`, icon: 'siren', tone: 'danger' }]
+    default: return []
+  }
+}
+
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
+
+function linkMarkup(links) {
+  return links.map((link, index) => link.href
+    ? `<a class="action-link ${link.tone ?? ''}" href="${escapeHtml(link.href)}" ${link.href.startsWith('http') ? 'target="_blank" rel="noopener"' : ''}>${icon(link.icon)}<span>${escapeHtml(link.label)}</span></a>`
+    : `<button type="button" class="action-link" data-link-action="${link.action}" data-index="${index}">${icon(link.icon)}<span>${escapeHtml(link.label)}</span></button>`).join('')
+}
+
+function showBoxActions(links) {
+  const box = $('#box-actions')
+  box.innerHTML = linkMarkup(links)
+  box.hidden = !links.length
+}
+
 function persist(message = '') {
   try {
     storage.setItem(key, JSON.stringify(state))
@@ -81,10 +116,6 @@ function paintBox(next) {
   const listening = next === 'LISTENING'
   $('#listen span:last-child').textContent = listening ? tr('btn.stop') : tr('btn.listen')
   $('#device-button').setAttribute('aria-label', listening ? 'Stop listening' : 'Talk to your soundbox')
-}
-
-function talking(on) {
-  $('.mascot-perch')?.classList.toggle('talking', on)
 }
 
 // Speaks through the voice adapter; `after` runs once, only for the current session.
@@ -114,7 +145,6 @@ function stopSession() {
   cloudHandle?.stop(true)
   cloudHandle = undefined
   stopSpeaking()
-  talking(false)
   $('#chat-mic').setAttribute('aria-pressed', 'false')
 }
 
@@ -156,6 +186,7 @@ function selectDose(id) {
 
 function remind(id = 'sugar') {
   selectDose(id)
+  showBoxActions([])
   const med = medFor(id)
   if (!med) return
   const canListen = micEnabled
@@ -283,15 +314,26 @@ function respond(result, source) {
   }
   const logged = ['taken', 'already', 'skipped'].includes(outcome)
   const followUp = ['mic', 'cloud'].includes(source) && ['timing', 'strip', 'purpose'].includes(outcome)
-  speak(reply(outcome, language(), med, state.meds), 'SPEAKING', () => {
+  showBoxActions(linksFor(outcome, { medId: med?.id, target: result.target }))
+  speak(replyText(outcome, result, med), 'SPEAKING', () => {
     if (followUp) return listen()
     paintBox(logged ? 'LOGGED' : 'IDLE')
   })
 }
 
+function replyText(outcome, result, med, code = language()) {
+  if (outcome === 'call') {
+    const person = contact(result.target)
+    return reply(telLink(person.phone) ? 'call' : 'noNumber', code, null, state.meds, { name: person.name })
+  }
+  if (outcome === 'clinical') return `${reply('clinical', code, med, state.meds)} ${reply('emergency', code, med, state.meds)}`
+  return reply(outcome, code, med, state.meds)
+}
+
 function processInput(text, source, confidence) {
   stopSession()
   closeFallback()
+  showBoxActions([])
   const active = activeDay === dayKey() ? activeId : null
   const result = route(text, { source, confidence, activeId: active, noisy: $('#noise').checked })
   lastDebug = { text, ...result }
@@ -379,7 +421,7 @@ function renderCare() {
   }).join('')
 }
 
-function appendChat(text, from, sourceLabel = '') {
+function appendChat(text, from, sourceLabel = '', links = []) {
   const log = $('#chat-log')
   const message = document.createElement('div')
   message.className = `chat-message ${from === 'user' ? 'from-user' : ''}`
@@ -396,6 +438,12 @@ function appendChat(text, from, sourceLabel = '') {
     source.innerHTML = icon(sourceLabel === 'Safety handoff' ? 'doctor' : 'book')
     source.append(document.createTextNode(' ' + sourceLabel))
     body.append(source)
+    if (links.length) {
+      const row = document.createElement('div')
+      row.className = 'action-links'
+      row.innerHTML = linkMarkup(links)
+      body.append(row)
+    }
   }
   message.append(body)
   log.append(message)
@@ -405,12 +453,11 @@ function appendChat(text, from, sourceLabel = '') {
 
 function speakAnswer(text, code) {
   if (!state.prefs.audio) return
-  talking(true)
-  say(text, langInfo(code)).finally(() => talking(false))
+  void say(text, langInfo(code))
 }
 
-function answer(text, intent, code) {
-  appendChat(text, 'assistant', intent === 'clinical' ? 'Safety handoff' : ['schedule', 'timing', 'strip', 'stock', 'purpose'].includes(intent) ? 'From your prescription' : 'Saathi guide')
+function answer(text, intent, code, links = []) {
+  appendChat(text, 'assistant', intent === 'clinical' ? 'Safety handoff' : ['schedule', 'timing', 'strip', 'stock', 'purpose'].includes(intent) ? 'From your prescription' : 'Saathi guide', links)
   speakAnswer(text, code)
 }
 
@@ -420,8 +467,8 @@ function ask(text) {
   const code = result.mix === 'Latin script' && language() !== 'mix' ? 'en' : language()
   const finish = outcome => {
     const context = medFor(outcome.medId)
-    const reply_ = outcome.intent === 'readOnly' ? t(code, 'ask.readonly') : reply(outcome.intent, code, context, state.meds)
-    answer(reply_, outcome.intent, code)
+    const reply_ = outcome.intent === 'readOnly' ? t(code, 'ask.readonly') : replyText(outcome.intent, outcome, context, code)
+    answer(reply_, outcome.intent, code, linksFor(outcome.intent, { medId: context?.id, target: outcome.target }))
   }
   if (result.intent !== 'help' || !caps.sarvam) return finish(result)
   translateToEnglish(text)
@@ -500,6 +547,7 @@ function renderPreferences() {
   renderSchedule()
   renderCare()
   renderVoiceInfo()
+  renderContacts()
 }
 
 function setLanguage(code, message = 'Voice preference saved') {
@@ -511,6 +559,33 @@ function setLanguage(code, message = 'Voice preference saved') {
   renderPreferences()
   persist(message)
   $('#box-caption').textContent = tr('soundbox.ready')
+}
+
+function openConnect(focus = 'family') {
+  const order = state.meds.map(med => `<div class="order-row"><strong>${med.generic ?? med.name}</strong><div class="action-links">${linkMarkup(linksFor('order', { medId: med.id }))}</div></div>`).join('')
+  const section = (id, title, links, extra = '') => `<section class="connect-section" data-section="${id}"><h3>${title}</h3>${extra}<div class="action-links">${linkMarkup(links)}</div></section>`
+  $('#connect-body').innerHTML = [
+    section('family', `${tr('contacts.family')} · ${escapeHtml(contact('family').name)}`, linksFor('call', { target: 'family' })),
+    section('doctor', tr('connect.doctor'), [...linksFor('call', { target: 'doctor' }).slice(0, 1), { label: tr('connect.esanjeevani'), href: ESANJEEVANI, icon: 'doctor' }]),
+    section('chemist', `${tr('contacts.chemist')} · ${escapeHtml(contact('chemist').name)}`, linksFor('call', { target: 'chemist' })),
+    `<section class="connect-section" data-section="order"><h3>${tr('connect.order')}</h3><p class="microcopy">${tr('connect.order.hint')}</p>${order}</section>`,
+    section('emergency', tr('connect.emergency'), [{ label: tr('connect.emergency'), href: `tel:${EMERGENCY}`, icon: 'siren', tone: 'danger' }, { label: tr('connect.ambulance'), href: `tel:${AMBULANCE}`, icon: 'ambulance', tone: 'danger' }]),
+  ].join('')
+  const dialog = $('#connect-dialog')
+  if (!dialog.open) dialog.showModal()
+  const target = $(`#connect-body [data-section="${focus}"]`)
+  target?.classList.add('focus')
+  target?.scrollIntoView({ block: 'nearest' })
+  target?.querySelector('a, button')?.focus()
+}
+
+function renderContacts() {
+  $('#contacts-fields').innerHTML = ['family', 'doctor', 'chemist'].map(who => {
+    const person = contact(who)
+    return `<fieldset class="contact-field"><legend>${tr(`contacts.${who}`)}</legend>
+      <label><span>${tr('contacts.name')}</span><input name="${who}-name" value="${escapeHtml(person.name)}" maxlength="40" required autocomplete="off"></label>
+      <label><span>${tr('contacts.phone')}</span><span class="phone-input"><b>+91</b><input name="${who}-phone" value="${escapeHtml(person.phone)}" inputmode="tel" autocomplete="off" placeholder="98765 43210"></span></label></fieldset>`
+  }).join('')
 }
 
 function bindEntry(form, input, submit) {
@@ -533,14 +608,16 @@ const actions = [
   ['View family updates', 'family', () => jump('#care')],
   ['Settings', 'settings', () => jump('#settings')],
   ['Show me around', 'help', () => openTour()],
+  ['Call family', 'phone', () => openConnect('family')],
+  ['Call doctor', 'doctor', () => openConnect('doctor')],
+  ['WhatsApp chemist', 'whatsapp', () => openConnect('chemist')],
+  ['Order medicines', 'cart', () => openConnect('order')],
 ]
-let smoothScroll
 let tourModule
 
 function openTour() {
   tourModule ??= import('./tour.js')
   return tourModule.then(({ startTour }) => startTour({
-    scrollTo: y => smoothScroll ? smoothScroll(y) : window.scrollTo({ top: y }),
     audio: () => state.prefs.audio,
     text: (name, vars) => tr(name, vars),
     say: text => say(text, langInfo()),
@@ -576,8 +653,7 @@ function jump(hash) {
   if (!target) return
   if (location.hash !== hash) history.pushState(null, '', hash)
   setNav(hash === '#soundbox' ? '#today' : hash)
-  if (smoothScroll) smoothScroll(target)
-  else target.scrollIntoView({ block: 'start' })
+  target.scrollIntoView({ block: 'start', behavior: 'instant' })
 }
 
 function setNav(current) {
@@ -677,6 +753,37 @@ function bindUI() {
   $('#listen').addEventListener('click', toggleListening)
   $('#device-button').addEventListener('click', toggleListening)
   $('#chat-mic').addEventListener('click', toggleChatListening)
+  $$('[data-connect]').forEach(button => button.addEventListener('click', () => openConnect(button.dataset.connect)))
+  document.addEventListener('click', event => {
+    const action = event.target.closest('[data-link-action]')?.dataset.linkAction
+    if (!action) return
+    if (action === 'order') openConnect('order')
+    if (action === 'contacts') {
+      document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close())
+      jump('#settings')
+      $('#contacts-form input')?.focus({ preventScroll: true })
+    }
+  })
+  $('#contacts-form').addEventListener('submit', event => {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    const next = {}
+    for (const who of ['family', 'doctor', 'chemist']) {
+      const name = String(fields.get(`${who}-name`) ?? '').trim().slice(0, 40)
+      const raw = String(fields.get(`${who}-phone`) ?? '').trim()
+      const phone = raw ? indianMobile(raw) : ''
+      if (!name || phone === null) {
+        $('#contacts-error').textContent = tr('contacts.invalid')
+        $(`#contacts-form [name="${who}-${name ? 'phone' : 'name'}"]`).focus()
+        return
+      }
+      next[who] = { ...contact(who), name, phone }
+    }
+    $('#contacts-error').textContent = ''
+    state.contacts = next
+    persist('Contacts saved')
+    renderContacts()
+  })
   $('#schedule-rows').addEventListener('click', event => {
     const row = event.target.closest('[data-dose]')
     if (!row) return
@@ -725,7 +832,7 @@ function bindUI() {
   $('#reset-open').addEventListener('click', () => $('#reset-dialog').showModal())
   $('#reset-confirm').addEventListener('click', () => {
     clearTimeout(reminderTimer)
-    state = { ...freshState(), prefs: state.prefs }
+    state = { ...freshState(), prefs: state.prefs, contacts: state.contacts }
     $('#noise').checked = false
     lastDebug = undefined
     selectDose('sugar')
@@ -783,9 +890,5 @@ $('#box-caption').textContent = tr('soundbox.ready')
 watchSections()
 if (location.hash) setNav(location.hash)
 speechCapabilities().then(result => { caps = result; renderVoiceInfo() })
-import('./motion.js').then(({ mountMotion }) => { smoothScroll = mountMotion() }).catch(() => {})
-const loadScenes = () => import('./scenes.js').then(({ mountScenes }) => mountScenes()).catch(() => {})
-if ('requestIdleCallback' in window) requestIdleCallback(loadScenes, { timeout: 1200 })
-else setTimeout(loadScenes, 100)
 if (readStore(WELCOME_KEY) !== 'done') setTimeout(openLanguages, 500)
 else if (readStore(TOUR_KEY) !== 'done') setTimeout(openTour, 900)

@@ -21,6 +21,8 @@ const tourKey = 'dawai-saathi.tour'
 const tour = '#tour'
 const languageDialog = '#lang-dialog'
 const doseKeys = { Pending: 'dose.pending', Reported: 'dose.taken', Skipped: 'dose.skipped' }
+const pharmacyHosts = ['www.1mg.com', 'pharmeasy.in', 'www.apollopharmacy.in', 'www.netmeds.com']
+const indiaContactHosts = new Set([...pharmacyHosts, 'wa.me', 'esanjeevani.mohfw.gov.in'])
 
 async function expectText(locator, expected) {
   const actual = (await locator.innerText()).trim()
@@ -106,6 +108,27 @@ async function setSugarStock(page, count) {
   await dialog.getByRole('spinbutton', { name: 'Sugar tablet', exact: true }).fill(String(count))
   await dialog.getByRole('button', { name: 'Save counts' }).click()
   assert.equal(await dialog.isVisible(), false, 'Stock dialog closed')
+}
+
+async function submitContactPhone(page, who, phone) {
+  const form = page.locator('#contacts-form')
+  await form.locator(`[name="${who}-phone"]`).fill(phone)
+  await form.getByRole('button', { name: 'Save contacts', exact: true }).click()
+}
+
+async function expectIndiaContactLinks(page) {
+  const hrefs = await page.locator('a.action-link[href]').evaluateAll(links => links.map(link => link.getAttribute('href')))
+  assert.ok(hrefs.length > 0, 'At least one contact or pharmacy link is present')
+  for (const href of hrefs) {
+    if (href.startsWith('tel:')) {
+      assert.match(href, /^tel:(?:\+91[6-9]\d{9}|112|108)$/u)
+    } else {
+      const url = new URL(href)
+      assert.equal(url.protocol, 'https:')
+      assert.ok(indiaContactHosts.has(url.hostname), `Unexpected contact destination: ${url.hostname}`)
+      if (url.hostname === 'wa.me') assert.match(url.pathname, /^\/(?:91[6-9]\d{9})?$/u)
+    }
+  }
 }
 
 async function expectRefill(page) {
@@ -318,17 +341,110 @@ for (const [name, recognition, synthesis] of [
 check('Missed dose and dizziness hand off in the soundbox and Ask Saathi', async page => {
   await setEnglish(page)
   const initial = await storage(page)
-  const handoff = 'Please ask your doctor or pharmacist about missed doses, symptoms, or changing how you take your medicine.'
+  const clinical = 'Please ask your doctor or pharmacist about missed doses, symptoms, or changing how you take your medicine.'
+  const emergency = 'If this feels like an emergency, call 112 now, or 108 for an ambulance.'
+  const handoff = `${clinical} ${emergency}`
   for (const phrase of ['I missed my dose. Should I take it now?', 'I feel dizzy']) {
     await say(page, phrase)
     await expectText(caption(page), handoff)
+    await page.locator('#box-actions a[href="https://esanjeevani.mohfw.gov.in/"]').waitFor()
+    await page.locator('#box-actions a[href="tel:112"]').waitFor()
     await expectPending(page)
     await ask(page, phrase)
     await expectText(answer(page).locator('p'), handoff)
     await expectText(answer(page).locator('small'), 'Safety handoff')
+    await answer(page).locator('a[href="https://esanjeevani.mohfw.gov.in/"]').waitFor()
+    await answer(page).locator('a[href="tel:112"]').waitFor()
+    await expectIndiaContactLinks(page)
     await expectPending(page)
     assert.deepEqual(await storage(page), initial, phrase)
   }
+})
+
+check('A typed call request for Riya without a number offers contact settings', async page => {
+  const initial = await storage(page)
+  await say(page, 'Riya ko call karo')
+  await expectText(caption(page), 'I don’t have Riya’s number yet. Add it in Settings.')
+  const actions = page.locator('#box-actions')
+  const addNumber = actions.locator('button[data-link-action="contacts"]')
+  await addNumber.waitFor({ state: 'visible' })
+  await expectText(addNumber, 'Add Riya’s number in Settings')
+  assert.equal(await actions.locator('a[href^="tel:"]').count(), 0)
+  await expectIndiaContactLinks(page)
+  assert.deepEqual(await storage(page), initial)
+})
+
+check('Saving a spaced Indian family mobile enables call and WhatsApp links for Riya', async page => {
+  await submitContactPhone(page, 'family', '98765 43210')
+  const saved = await storage(page)
+  assert.equal(saved.contacts.family.phone, '9876543210')
+  await say(page, 'Riya ko call karo')
+  await expectText(caption(page), 'Shall I call Riya? Tap Call to confirm.')
+  const actions = page.locator('#box-actions')
+  await actions.locator('a[href="tel:+919876543210"]').waitFor({ state: 'visible' })
+  const whatsapp = actions.locator('a[href^="https://wa.me/919876543210?"]')
+  await whatsapp.waitFor({ state: 'visible' })
+  assert.match(new URL(await whatsapp.getAttribute('href')).searchParams.get('text'), /Riya.*Asha/u)
+  await expectIndiaContactLinks(page)
+  assert.deepEqual(await storage(page), saved)
+})
+
+check('An invalid contact phone shows an error and keeps the previous saved contact', async page => {
+  await submitContactPhone(page, 'family', '98765 43210')
+  const saved = await storage(page)
+  await submitContactPhone(page, 'family', 'abc')
+  const error = page.locator('#contacts-error')
+  await error.waitFor({ state: 'visible' })
+  await expectText(error, 'Enter a 10-digit Indian mobile number')
+  assert.deepEqual(await storage(page), saved)
+  await page.reload()
+  assert.equal(await page.locator('#contacts-form [name="family-phone"]').inputValue(), '9876543210')
+})
+
+check('A typed medicine order offers four Indian pharmacy searches in new tabs without writes', async page => {
+  const initial = await storage(page)
+  await say(page, 'Sugar ki dawai order karo')
+  await expectText(caption(page), /You can order Metformin 500 mg/u)
+  const links = await page.locator('#box-actions a[href]').evaluateAll(anchors => (
+    anchors.map(anchor => ({ href: anchor.getAttribute('href'), target: anchor.target }))
+  ))
+  assert.deepEqual(links.map(link => new URL(link.href).hostname).sort(), [...pharmacyHosts].sort())
+  for (const { href, target } of links) {
+    assert.equal(target, '_blank')
+    assert.match(href, /metformin/u)
+  }
+  await expectIndiaContactLinks(page)
+  assert.deepEqual(await storage(page), initial)
+})
+
+check('WhatsApp chemist opens the contact dialog and focuses Sharma Medical’s section', async page => {
+  await page.locator('[data-connect="chemist"]').click()
+  const dialog = page.locator('#connect-dialog:modal')
+  await dialog.waitFor({ state: 'visible' })
+  const section = dialog.locator('[data-section="chemist"]')
+  assert.ok(await section.evaluate(node => node.contains(document.activeElement)), 'Focus is inside the chemist section')
+  const whatsapp = section.locator('a[href^="https://wa.me/"]')
+  await whatsapp.waitFor({ state: 'visible' })
+  await expectText(whatsapp, /Sharma Medical/u)
+  assert.match(new URL(await whatsapp.getAttribute('href')).searchParams.get('text'), /Sharma Medical/u)
+  await expectIndiaContactLinks(page)
+})
+
+check('Reset demo data keeps the saved contacts and clears dose reports', async page => {
+  await submitContactPhone(page, 'family', '98765 43210')
+  await submitContactPhone(page, 'chemist', '87654 32109')
+  await chip(page, 'Yes, I took it').click()
+  await expectBoxState(page, 'LOGGED')
+  const before = await storage(page)
+  assert.equal(before.contacts.family.phone, '9876543210')
+  assert.equal(before.contacts.chemist.phone, '8765432109')
+  assert.equal(before.events.length, 1)
+  await page.locator('#reset-open').click()
+  await page.locator('#reset-confirm').click()
+  const saved = await storage(page)
+  assert.deepEqual(saved.contacts, before.contacts)
+  assert.equal(saved.events.length, 0)
+  await expectPending(page)
 })
 
 check('Typed refill plus the three-tablet threshold keep one ticket', async page => {

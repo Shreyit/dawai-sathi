@@ -44,3 +44,30 @@ The key stays on the server. The browser calls `/api/tts`, `/api/stt`, and `/api
 
 Safety: replies come only from the saved prescription. Missed-dose, symptom, and dose-change questions go to a doctor or pharmacist. Machine-translated input can answer questions, but it cannot record a dose directly. It shows the **Confirm taken** step instead.
 
+
+## Contact and ordering (India)
+
+Every action opens the person's own phone, WhatsApp, or a pharmacy site. The app never dials, sends, or orders anything by itself.
+
+| Need | How it works |
+| --- | --- |
+| Call family, doctor, or chemist | `tel:+91…` link. Add 10-digit Indian mobile numbers in **Settings → Contacts**. They are stored only in this browser. |
+| Message the chemist for a refill | WhatsApp link (`wa.me`) with a pre-written message in the chosen language |
+| Order medicines online | Search links to Tata 1mg, PharmEasy, Apollo 24\|7, and Netmeds for the generic name. You complete the order there with a valid prescription. |
+| Talk to a doctor | Your doctor's number, or [eSanjeevani](https://esanjeevani.mohfw.gov.in/), the free Government of India teleconsultation service |
+| Emergency | 112 (national emergency) and 108 (ambulance) |
+
+You can ask for these by voice too, for example "Riya ko call karo", "doctor ko phone lagao", or "dawai order karo". The soundbox replies and shows the matching buttons. Symptom questions always show the doctor, eSanjeevani, and 112 options.
+
+No API key is needed for any of this. Automated calls (for example through Exotel) and the WhatsApp Business API need paid business accounts, so they are left for later.
+
+## MCP server
+
+`mcp/server.mjs` exposes Dawai Saathi to AI assistants through the Model Context Protocol, using the same router, safety rules, and India links as the app. Its tools are `get_schedule`, `ask`, `record_dose`, `request_refill`, `contact_link`, `pharmacy_links`, `doctor_options`, and `set_contact`. `record_dose` refuses unless `confirmed_by_patient` is true.
+
+```sh
+npm run mcp        # run over stdio
+npm run test:mcp   # end-to-end MCP client test
+```
+
+Claude Code picks the server up from `.mcp.json` in this folder. The server keeps its own demo household in `mcp/household.json`, or in the path set by `DAWAI_STATE`.

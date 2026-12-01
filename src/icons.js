@@ -1,5 +1,5 @@
 import {
-  AudioLines, BookOpen, CalendarClock, ChevronDown, CircleCheck, CircleHelp, House, Info, Languages,
+  Ambulance, AudioLines, BookOpen, ExternalLink, MessageCircle, Phone, ShoppingCart, Siren, UserPlus, CalendarClock, ChevronDown, CircleCheck, CircleHelp, House, Info, Languages,
   MessageCircleHeart, MessageSquareText, Mic, PencilLine, Pill, Play, Search, SendHorizontal, Settings,
   ShieldCheck, ShoppingBag, Speaker, Square, Stethoscope, Users, Volume2, VolumeX, X,
 } from 'lucide'
@@ -9,7 +9,8 @@ const set = {
   search: Search, volume: Volume2, muted: VolumeX, 'check-circle': CircleCheck, speaker: Speaker,
   globe: Languages, chevron: ChevronDown, play: Play, mic: Mic, send: SendHorizontal, edit: PencilLine,
   book: BookOpen, shield: ShieldCheck, pill: Pill, message: MessageSquareText, bag: ShoppingBag, close: X,
-  help: CircleHelp, stop: Square, wave: AudioLines, doctor: Stethoscope, info: Info,
+  help: CircleHelp, phone: Phone, whatsapp: MessageCircle, external: ExternalLink, cart: ShoppingCart,
+  siren: Siren, ambulance: Ambulance, 'user-plus': UserPlus, stop: Square, wave: AudioLines, doctor: Stethoscope, info: Info,
 }
 
 const attrs = values => Object.entries(values).map(([name, value]) => `${name}="${value}"`).join(' ')

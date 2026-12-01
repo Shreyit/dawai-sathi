@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { LANGUAGES, SAMPLE, applyAction, dayKey, doseId, freshState, loadState, normalize, phraseSets, reply, route } from '../src/brain.js'
+import { LANGUAGES, SAMPLE, applyAction, dayKey, doseId, freshState, loadState, normalize, normalizeIndianMobile, phraseSets, reply, route, whatsappText } from '../src/brain.js'
 import { UI, t } from '../src/i18n.js'
 
 const morning = new Date('2026-11-30T03:30:00Z')
@@ -247,4 +247,107 @@ test('India time defines the dose occurrence and loaded data keeps valid prefere
   assert.deepEqual(loadState({ getItem: () => JSON.stringify(state) }), state)
   assert.deepEqual(loadState({ getItem: () => '{' }), freshState())
   assert.deepEqual(loadState({ getItem() { throw new Error('Storage forbidden') } }), freshState())
+})
+
+const contactExamples = {
+  en: ['call my daughter', 'call the doctor', 'message the chemist', 'order my medicine'],
+  mix: ['beti ko phone karo', 'doctor ko phone lagao', 'dukaan wale ko bolo', 'online mangwa do'],
+  hi: ['बेटी को फ़ोन करो', 'डॉक्टर को फोन करो', 'दवा की दुकान को संदेश भेजो', 'दवा ऑर्डर करो'],
+  mr: ['मुलीला फोन करा', 'डॉक्टरांना फोन करा', 'औषधांच्या दुकानाला मेसेज करा', 'औषध ऑनलाइन मागवा'],
+  bn: ['মেয়েকে ফোন করো', 'ডাক্তারকে ফোন করো', 'ওষুধের দোকানকে মেসেজ করো', 'ওষুধ অনলাইনে অর্ডার করো'],
+  ta: ['மகளை அழையுங்கள்', 'மருத்துவரை அழையுங்கள்', 'மருந்தகத்துக்குச் செய்தி அனுப்புங்கள்', 'மருந்தை ஆர்டர் செய்'],
+  te: ['కూతురికి ఫోన్ చేయండి', 'డాక్టరుకు ఫోన్ చేయండి', 'మందుల దుకాణానికి మెసేజ్ పంపండి', 'మందు ఆర్డర్ చేయండి'],
+  kn: ['ಮಗಳಿಗೆ ಕರೆ ಮಾಡಿ', 'ವೈದ್ಯರಿಗೆ ಕರೆ ಮಾಡಿ', 'ಔಷಧ ಅಂಗಡಿಗೆ ಸಂದೇಶ ಕಳಿಸಿ', 'ಔಷಧ ಆರ್ಡರ್ ಮಾಡಿ'],
+  ml: ['മകളെ വിളിക്കൂ', 'ഡോക്ടറെ വിളിക്കൂ', 'മരുന്നുകടയിലേക്ക് സന്ദേശം അയയ്ക്കൂ', 'മരുന്ന് ഓർഡർ ചെയ്യൂ'],
+  gu: ['દીકરીને ફોન કરો', 'ડૉક્ટરને ફોન કરો', 'દવાની દુકાનને મેસેજ કરો', 'દવા ઓર્ડર કરો'],
+  pa: ['ਧੀ ਨੂੰ ਫ਼ੋਨ ਕਰੋ', 'ਡਾਕਟਰ ਨੂੰ ਫ਼ੋਨ ਕਰੋ', 'ਦਵਾਈ ਦੀ ਦੁਕਾਨ ਨੂੰ ਸੁਨੇਹਾ ਭੇਜੋ', 'ਦਵਾਈ ਆਰਡਰ ਕਰੋ'],
+  or: ['ଝିଅକୁ ଫୋନ କରନ୍ତୁ', 'ଡାକ୍ତରଙ୍କୁ ଫୋନ କରନ୍ତୁ', 'ଔଷଧ ଦୋକାନକୁ ବାର୍ତ୍ତା ପଠାନ୍ତୁ', 'ଔଷଧ ଅର୍ଡର କରନ୍ତୁ'],
+  ur: ['بیٹی کو فون کرو', 'ڈاکٹر کو فون کرو', 'دوا کی دکان کو پیغام بھیجو', 'دوا آرڈر کرو'],
+  as: ['জীয়ৰীক ফোন কৰক', 'চিকিৎসকক ফোন কৰক', 'ঔষধৰ দোকানলৈ বাৰ্তা পঠাওক', 'ঔষধ অৰ্ডাৰ দিয়ক'],
+}
+
+test('contact and order intents in all 14 languages only offer links', () => {
+  assert.deepEqual(Object.keys(contactExamples), Object.keys(LANGUAGES))
+  for (const [language, [family, doctor, chemist, order]] of Object.entries(contactExamples)) {
+    for (const readOnly of [true, false]) {
+      for (const [phrase, expected] of [[family, 'family'], [doctor, 'doctor'], [chemist, 'chemist']]) {
+        const result = route(phrase, { ...active, readOnly })
+        assert.deepEqual([result.intent, result.target, result.medId], ['call', expected, null], `${language}: ${phrase}`)
+      }
+      const result = route(order, { ...active, readOnly })
+      assert.deepEqual([result.intent, result.target, result.medId], ['order', null, 'sugar'], language)
+    }
+    assert.equal(route(order).intent, 'clarify', language)
+  }
+  assert.equal(route('I feel dizzy, call the doctor', active).intent, 'clinical')
+  assert.equal(route('call Riya', active).target, 'family')
+  assert.equal(route('Riya ko call karo', active).target, 'family')
+  assert.equal(route('chemist ko message karo', active).target, 'chemist')
+  assert.equal(route('call my daughter and the doctor', active).intent, 'clarify')
+  assert.notEqual(route('Don’t call Riya', active).intent, 'call')
+  assert.equal(route('1mg se mangao', active).intent, 'order')
+  assert.equal(route('Order amlodipine', active).medId, 'bp')
+  assert.equal(route('Order metformin and amlodipine', active).intent, 'clarify')
+  const state = freshState()
+  assert.equal(applyAction(state, 'order', 'sugar').state, state)
+  assert.equal(applyAction(state, 'call', 'sugar').state, state)
+})
+
+test('Indian mobile normalisation and saved contacts preserve the version 1 state', () => {
+  for (const input of ['+91 98765-43210', '91 9876543210', '09876543210', '9876543210']) {
+    assert.equal(normalizeIndianMobile(input), '9876543210', input)
+  }
+  for (const invalid of ['12345', '5876543210', '+1 415 555 0100', '', null]) {
+    assert.equal(normalizeIndianMobile(invalid), null, String(invalid))
+  }
+  const load = value => loadState({ getItem: () => JSON.stringify({ version: 1, ...value }) })
+  assert.deepEqual(load({}), freshState())
+  const state = load({
+    patient: '  Asha Sharma  ',
+    contacts: {
+      family: { name: '  Riya Rao  ', phone: '+91 98765-43210' },
+      doctor: { name: 'D'.repeat(41), phone: '9876543210' },
+      chemist: { name: 'Neighbourhood Medical', phone: '0000' },
+    },
+  })
+  assert.equal(state.version, 1)
+  assert.equal(state.patient, 'Asha Sharma')
+  assert.deepEqual(state.contacts.family, { name: 'Riya Rao', relation: 'daughter', phone: '9876543210' })
+  assert.deepEqual(state.contacts.doctor, freshState().contacts.doctor)
+  assert.deepEqual(state.contacts.chemist, freshState().contacts.chemist)
+  assert.deepEqual(load({ contacts: { chemist: { name: '  Local Medical ', phone: ' ' } } }).contacts.chemist,
+    { name: 'Local Medical', phone: '' })
+})
+
+test('contact replies, WhatsApp drafts, and UI keys are complete in all 14 languages', () => {
+  const keys = [
+    'connect.title', 'connect.subtitle', 'connect.call', 'connect.whatsapp', 'connect.order', 'connect.order.hint',
+    'connect.doctor', 'connect.esanjeevani', 'connect.emergency', 'connect.ambulance', 'connect.addnumber', 'connect.close',
+    'contacts.title', 'contacts.subtitle', 'contacts.family', 'contacts.doctor', 'contacts.chemist', 'contacts.name',
+    'contacts.phone', 'contacts.save', 'contacts.invalid', 'quick.callFamily', 'quick.callDoctor', 'quick.whatsappChemist',
+    'quick.order',
+  ]
+  const vars = { name: 'Riya', chemist: 'Sharma Medical', patient: 'Asha', medicine: 'Metformin 500 mg', count: 10, doctor: 'Dr. Mehta', time: '9:00 AM' }
+  for (const language of Object.keys(LANGUAGES)) {
+    for (const key of keys) assert.ok(UI[language][key]?.trim(), `${language}: ${key}`)
+    for (const intent of ['call', 'whatsapp', 'noNumber', 'order', 'emergency']) {
+      const text = reply(intent, language, SAMPLE[0], SAMPLE, vars)
+      assert.ok(text.trim(), `${language}: ${intent}`)
+      assert.doesNotMatch(text, /\{\w+\}|undefined/u)
+      if (intent === 'order') assert.ok(text.includes(vars.medicine))
+      else if (intent === 'emergency') assert.match(text, /112.*108/u)
+      else assert.ok(text.includes(vars.name))
+    }
+    for (const [kind, fields] of [
+      ['refill', ['chemist', 'medicine', 'count', 'doctor', 'patient']],
+      ['family', ['name', 'patient']],
+      ['dose', ['patient', 'medicine', 'time']],
+    ]) {
+      const text = whatsappText(kind, language, vars)
+      assert.doesNotMatch(text, /\{\w+\}|undefined/u)
+      for (const field of fields) assert.ok(text.includes(String(vars[field])), `${language}: ${kind} missing ${field}`)
+    }
+  }
+  assert.equal(whatsappText('refill', 'en', vars), 'Namaste Sharma Medical, please send Metformin 500 mg, 10 tablets. Prescription by Dr. Mehta. — Asha')
+  assert.equal(whatsappText('refill', 'en', { ...vars, count: undefined }), 'Namaste Sharma Medical, please send Metformin 500 mg. Prescription by Dr. Mehta. — Asha')
 })

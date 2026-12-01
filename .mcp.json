@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "dawai-saathi": {
+      "command": "node",
+      "args": ["mcp/server.mjs"]
+    }
+  }
+}

@@ -1,3 +1,7 @@
+import { AMBULANCE, EMERGENCY, indianMobile } from './connect.js'
+
+export { indianMobile as normalizeIndianMobile } from './connect.js'
+
 export const LANGUAGES = {
   en:  { label: 'English',   native: 'English',  speech: 'en-IN', sarvam: 'en-IN', dir: 'ltr' },
   mix: { label: 'Hinglish',  native: 'Hinglish', speech: 'hi-IN', sarvam: 'hi-IN', dir: 'ltr' },
@@ -593,9 +597,20 @@ function matchesIntent(intent, text) {
     || Object.values(nativePatterns).some(patterns => patterns[intent]?.test(text))
 }
 
+
+// Contact requests need an action and exactly one recipient before a link can be offered.
+const contactActions = /\b(?:call|dial|phone|ring|message|whatsapp|contact|fone)\b|\b(?:dukaan|dukan) wale ko bolo\b|दुकान वाले को बोल|दुकानदार को बोल|फ़ोन|फोन|कॉल|संपर्क कर|संदेश भेज|मेसेज|मॅसेज|ফোন কর|কল কর|মেসেজ|அழை|போன் செய்|செய்தி அனுப்பு|ఫోన్ చేయ|కాల్ చేయ|మెసేజ్ పంప|ಕರೆ ಮಾಡ|ಫೋನ್ ಮಾಡ|ಸಂದೇಶ ಕಳಿಸ|വിളിക്ക|ഫോൺ ചെയ്യ|സന്ദേശം അയ|ફોન કર|કૉલ કર|મેસેજ કર|ਫ਼ੋਨ ਕਰ|ਫੋਨ ਕਰ|ਕਾਲ ਕਰ|ਸੁਨੇਹਾ ਭੇਜ|ଫୋନ କର|କଲ୍ କର|ବାର୍ତ୍ତା ପଠା|فون کر|کال کر|پیغام بھیج|ফোন কৰ|কল কৰ|বাৰ্তা পঠা|व्हाट्सऐप|व्हॉट्सअॅप|হোয়াটসঅ্যাপ|வாட்ஸ்அப்|వాట్సాప్|ವಾಟ್ಸಾಪ್|വാട്സ്ആപ്പ്|વૉટ્સઍપ|ਵਟਸਐਪ|ହ୍ୱାଟସଆପ୍|واٹس ایپ|হোৱাটছএপ/u
+const contactTargets = {
+  family: /\b(?:riya|daughter|son|family|beti|beta|bahu|parivaar|parivar|ghar wale|husband|wife|mother|father|bhai|behen|didi|mummy|maa|papa)\b|रिया|बेटी|बेटे|बेटा|बहू|परिवार|घरवाल|मुलग[ीा]|मुली|मुला|कुटुंब|आई|বাড়ির লোকে|পরিবার|রিয়া|মেয়ে|ছেলে|বৌমা|ரியா|மகள|மகன|மருமகள|குடும்ப|రియా|కూతుర|కొడుక|కుటుంబ|కోడల|ರಿಯಾ|ಮಗಳ|ಮಗನ|ಸೊಸೆ|ಕುಟುಂಬ|റിയ|മകള|മകന|മരുമകള|കുടുംബ|રિયા|દીકરી|દીકરા|વહુ|પરિવાર|ਰੀਆ|ਰਿਆ|ਧੀ|ਪੁੱਤ|ਨੂੰਹ|ਪਰਿਵਾਰ|ରିୟା|ଝିଅ|ପୁଅ|ବୋହୂ|ପରିବାର|ریا|بیٹی|بیٹ[اے]|بہو|خاندان|ৰিয়া|জীয়ৰী|ছোৱালী|লৰা|পুত্ৰ|পৰিয়াল/u,
+  doctor: /\b(?:doctor|dr|physician|mehta|daktar|doktar)\b|डॉक्टर|डाक्टर|चिकित्सक|वैद्य|मेहता|ডাক্তার|চিকিৎসক|மருத்துவர|டாக்டர|డాక్టర|వైద్యుడ|ವೈದ್ಯ|ಡಾಕ್ಟರ್|ഡോക്ട|ഡോക്‌ട|ડૉક્ટર|ડાક્ટર|ਡਾਕਟਰ|ਡੌਕਟਰ|ଡାକ୍ତର|ଡକ୍ଟର|ڈاکٹر|طبیب|চিকিৎসক|ডাক্তৰ/u,
+  chemist: /\b(?:chemist|pharmac(?:ist|y)|medical store|sharma medical|dukaa?n wale|dawa wale)\b|दवा की दुकान|औषधांच.{0,4} दुकान|दुकान वाले|केमिस्ट|फार्मा|शर्मा मेडिकल|ওষুধের দোকান|ফার্মাসিস্ট|மருந்தக|மருந்துக் கடை|మందుల దుకాణ|ఫార్మసిస్ట్|ಔಷಧ ಅಂಗಡಿ|ಫಾರ್ಮಸಿ|മരുന്നുകട|മരുന്ന് കട|ഫാർമസ|દવાની દુકાન|કેમિસ્ટ|ਦਵਾਈ ਦੀ ਦੁਕਾਨ|ਕੈਮਿਸਟ|ਫਾਰਮਾਸਿਸਟ|ଔଷଧ ଦୋକାନ|ଫାର୍ମାସିଷ୍ଟ|دوا کی دکان|کیمسٹ|فارماسسٹ|ঔষধৰ দোকান|ফাৰ্মাচিষ্ট/u,
+}
+
+const orderPattern = /\b(?:order (?:my |the |this |some )?(?:medicine\w*|meds|tablets?|pills?)|order (?:metformin|amlodipine|atorvastatin|sugar|bp|cholesterol)|order online|online (?:order|mang?w?a(?:na| do)?)|order kar(?:o| do)|(?:1mg|tata 1mg|pharmeasy|apollo|netmeds) se mang\w*|buy (?:my |the )?(?:medicines?|tablets?) online)\b|दवा.{0,15}ऑर्डर|ऑनलाइन.{0,18}(?:मँग|मंग|ऑर्डर)|औषध.{0,15}ऑर्डर|औषध.{0,15}मागवा|অনলাইনে.{0,24}(?:অর্ডার|ওষুধ)|ওষুধ.{0,18}অর্ডার|ஆன்லைனில்.{0,30}மருந்து|மருந்த.{0,22}ஆர்டர்|ఆన్\s*లైన్.{0,30}మందు|మందు.{0,20}ఆర్డర్|ಆನ್\s*ಲೈನ್.{0,30}ಔಷಧ|ಔಷಧ.{0,20}ಆರ್ಡರ್|ഓൺ\s*ലൈനിൽ.{0,30}മരുന്ന്|മരുന്ന്.{0,20}ഓർഡർ|ઓનલાઇન.{0,24}દવ|દવા.{0,20}ઓર્ડર|ਆਨਲਾਈਨ.{0,24}ਦਵਾਈ|ਦਵਾਈ.{0,20}ਆਰਡਰ|ଅନଲାଇନ.{0,24}ଔଷଧ|ଔଷଧ.{0,20}ଅର୍ଡର|آن لائن.{0,24}دوا|دوا.{0,24}آرڈر|অনলাইনত.{0,24}ঔষধ|ঔষধ.{0,20}অৰ্ডাৰ/u
+
 export function route(text, { noisy = false, source = 'text', confidence, activeId, readOnly = false } = {}) {
   const normalized = normalize(text)
-  const result = { normalized, source, confidence, mix: inferLanguage(normalized), intent: 'help', medId: null }
+  const result = { normalized, source, confidence, mix: inferLanguage(normalized), intent: 'help', medId: null, target: null }
   if ((noisy && !readOnly) || normalized.length < 2
     || (source === 'mic' && (!Number.isFinite(confidence) || confidence < 0.65 || confidence > 1))) {
     return { ...result, intent: 'noise' }
@@ -603,13 +618,23 @@ export function route(text, { noisy = false, source = 'text', confidence, active
 
   if (matchesIntent('clinical', normalized)) return { ...result, intent: 'clinical' }
 
-  const intent = Object.keys(intentPatterns).find(key => key !== 'clinical'
-    && (matchesIntent(key, normalized) || (key === 'taken' && confirmationPhrases.has(normalized)))) ?? 'help'
+  const contacts = Object.keys(contactTargets).filter(role => contactTargets[role].test(normalized))
+  if (contactActions.test(normalized) && contacts.length) {
+    if (contacts.length !== 1 || matchesIntent('denied', normalized) || /\b(?:don t|do not)\b/u.test(normalized)) {
+      return { ...result, intent: 'clarify' }
+    }
+    return { ...result, intent: 'call', target: contacts[0] }
+  }
+
+  const intent = orderPattern.test(normalized) && !matchesIntent('denied', normalized) && !/\bdon t\b/u.test(normalized)
+    ? 'order'
+    : Object.keys(intentPatterns).find(key => key !== 'clinical'
+      && (matchesIntent(key, normalized) || (key === 'taken' && confirmationPhrases.has(normalized)))) ?? 'help'
   const explicit = Object.keys(aliases).filter(id => aliases[id].test(normalized) || slotAliases[id].test(normalized))
   const active = Object.hasOwn(aliases, activeId) ? activeId : null
   const medId = explicit[0] ?? active
   const doseWrite = intent === 'taken' || intent === 'skipped'
-  const requiresMed = doseWrite || ['purpose', 'timing', 'strip', 'refill', 'stock', 'snooze'].includes(intent)
+  const requiresMed = doseWrite || ['purpose', 'timing', 'strip', 'refill', 'stock', 'snooze', 'order'].includes(intent)
   const isQuestion = /[?？؟]/u.test(text)
   if (intent === 'purpose' && explicit.length === 0) {
     if (allMedicinePurposes.test(normalized)) return { ...result, intent }
@@ -653,9 +678,188 @@ function fillReply(template, values) {
   })
 }
 
-export function reply(intent, language, med, schedule = SAMPLE) {
+// Contact and refill copy is machine-drafted and pending native-speaker review.
+const contactCopy = {
+  en: [
+    'Shall I call {name}? Tap Call to confirm.',
+    'Shall I message {name} on WhatsApp? Tap Send to confirm.',
+    'You can order {medicine} from these pharmacies. Keep your prescription ready.',
+    'If this feels like an emergency, call {emergency} now, or {ambulance} for an ambulance.',
+    'I don’t have {name}’s number yet. Add it in Settings.',
+    'Namaste {chemist}, please send {medicine}{quantity}. Prescription by {doctor}. — {patient}',
+    'Namaste {name}, this is {patient}. Please call me when you can.',
+    '{patient} took {medicine} at {time}.',
+    ', {count} tablets',
+  ],
+  mix: [
+    'Kya main {name} ko call karoon? Pushti ke liye Call dabayein.',
+    'Kya main {name} ko WhatsApp par message karoon? Pushti ke liye Send dabayein.',
+    'Aap in pharmacies se {medicine} mangwa sakte hain. Apni prescription taiyar rakhein.',
+    'Agar emergency lag rahi hai, abhi {emergency} par call karein. Ambulance ke liye {ambulance} milayein.',
+    '{name} ka number abhi nahi hai. Settings mein jodein.',
+    'Namaste {chemist}, kripya {medicine}{quantity} bhejiye. Prescription {doctor} ki hai. — {patient}',
+    'Namaste {name}, main {patient} hoon. Jab ho sake mujhe call kijiye.',
+    '{patient} ne {time} par {medicine} li.',
+    ', {count} goliyaan',
+  ],
+  hi: [
+    'क्या मैं {name} को फ़ोन करूँ? पुष्टि के लिए कॉल दबाएँ।',
+    'क्या मैं {name} को WhatsApp पर संदेश भेजूँ? पुष्टि के लिए भेजें दबाएँ।',
+    'आप इन दवा की दुकानों से {medicine} मँगा सकते हैं। अपना पर्चा तैयार रखें।',
+    'अगर आपात स्थिति लगे, तो अभी {emergency} पर फ़ोन करें। एम्बुलेंस के लिए {ambulance} मिलाएँ।',
+    'मेरे पास अभी {name} का नंबर नहीं है। इसे सेटिंग्स में जोड़ें।',
+    'नमस्ते {chemist}, कृपया {medicine}{quantity} भेजें। पर्चा {doctor} का है। — {patient}',
+    'नमस्ते {name}, मैं {patient} हूँ। जब हो सके मुझे फ़ोन करें।',
+    '{patient} ने {time} पर {medicine} ली।',
+    ', {count} गोलियाँ',
+  ],
+  mr: [
+    '{name} यांना फोन करू का? खात्री करण्यासाठी कॉल दाबा.',
+    '{name} यांना WhatsApp वर संदेश पाठवू का? खात्री करण्यासाठी पाठवा दाबा.',
+    'या औषधांच्या दुकानांतून {medicine} मागवू शकता. औषधांची चिठ्ठी तयार ठेवा.',
+    'आपत्कालीन परिस्थिती वाटत असेल तर आत्ताच {emergency} वर फोन करा. रुग्णवाहिकेसाठी {ambulance} वर फोन करा.',
+    '{name} यांचा नंबर अजून नाही. सेटिंग्जमध्ये जोडा.',
+    'नमस्कार {chemist}, कृपया {medicine}{quantity} पाठवा. {doctor} यांची औषधांची चिठ्ठी आहे. — {patient}',
+    'नमस्कार {name}, मी {patient}. वेळ मिळाल्यावर मला फोन करा.',
+    '{patient} यांनी {time} वाजता {medicine} घेतली.',
+    ', {count} गोळ्या',
+  ],
+  bn: [
+    '{name}-কে ফোন করব? নিশ্চিত করতে কল বোতাম চাপুন।',
+    '{name}-কে WhatsApp-এ বার্তা পাঠাব? নিশ্চিত করতে পাঠান বোতাম চাপুন।',
+    'এই দোকানগুলো থেকে {medicine} আনাতে পারেন। প্রেসক্রিপশন কাছে রাখুন।',
+    'জরুরি পরিস্থিতি মনে হলে এখনই {emergency}-এ ফোন করুন। অ্যাম্বুলেন্সের জন্য {ambulance}-এ ফোন করুন।',
+    '{name}-এর নম্বর এখনও নেই। সেটিংসে যোগ করুন।',
+    'নমস্কার {chemist}, দয়া করে {medicine}{quantity} পাঠান। প্রেসক্রিপশন দিয়েছেন {doctor}। — {patient}',
+    'নমস্কার {name}, আমি {patient}। সময় হলে আমাকে ফোন করবেন।',
+    '{patient} {time}-এ {medicine} খেয়েছেন।',
+    ', {count}টি ট্যাবলেট',
+  ],
+  ta: [
+    '{name} அவர்களை அழைக்கவா? உறுதிசெய்ய அழை பொத்தானை அழுத்துங்கள்.',
+    '{name} அவர்களுக்கு WhatsApp செய்தி அனுப்பவா? உறுதிசெய்ய அனுப்பு பொத்தானை அழுத்துங்கள்.',
+    'இந்த மருந்தகங்களில் {medicine} வாங்கலாம். மருந்துச் சீட்டைத் தயாராக வைத்திருங்கள்.',
+    'அவசர நிலை என்று தோன்றினால் இப்போதே {emergency} எண்ணை அழையுங்கள். ஆம்புலன்ஸுக்கு {ambulance} எண்ணை அழையுங்கள்.',
+    '{name} அவர்களின் எண் இன்னும் இல்லை. அமைப்புகளில் சேர்க்கவும்.',
+    'வணக்கம் {chemist}, {medicine}{quantity} அனுப்புங்கள். மருந்துச் சீட்டு வழங்கியவர் {doctor}. — {patient}',
+    'வணக்கம் {name}, நான் {patient}. நேரம் கிடைக்கும்போது என்னை அழையுங்கள்.',
+    '{patient} {time} மணிக்கு {medicine} எடுத்தார்.',
+    ', {count} மாத்திரைகள்',
+  ],
+  te: [
+    '{name}కు ఫోన్ చేయనా? నిర్ధారించడానికి కాల్ బటన్ నొక్కండి.',
+    '{name}కు WhatsApp సందేశం పంపనా? నిర్ధారించడానికి పంపండి బటన్ నొక్కండి.',
+    'ఈ మందుల దుకాణాల నుంచి {medicine} తెప్పించుకోవచ్చు. ప్రిస్క్రిప్షన్ సిద్ధంగా ఉంచుకోండి.',
+    'అత్యవసర పరిస్థితి అనిపిస్తే ఇప్పుడే {emergency}కు ఫోన్ చేయండి. అంబులెన్స్ కోసం {ambulance}కు ఫోన్ చేయండి.',
+    '{name} నంబర్ ఇంకా లేదు. సెట్టింగుల్లో జోడించండి.',
+    'నమస్కారం {chemist}, దయచేసి {medicine}{quantity} పంపండి. ప్రిస్క్రిప్షన్ ఇచ్చినవారు {doctor}. — {patient}',
+    'నమస్కారం {name}, నేను {patient}. వీలున్నప్పుడు నాకు ఫోన్ చేయండి.',
+    '{patient} {time}కు {medicine} తీసుకున్నారు.',
+    ', {count} మాత్రలు',
+  ],
+  kn: [
+    '{name} ಅವರಿಗೆ ಕರೆ ಮಾಡಲಾ? ದೃಢಪಡಿಸಲು ಕರೆ ಬಟನ್ ಒತ್ತಿ.',
+    '{name} ಅವರಿಗೆ WhatsApp ಸಂದೇಶ ಕಳಿಸಲೇ? ದೃಢಪಡಿಸಲು ಕಳುಹಿಸಿ ಬಟನ್ ಒತ್ತಿ.',
+    'ಈ ಔಷಧ ಅಂಗಡಿಗಳಿಂದ {medicine} ತರಿಸಬಹುದು. ಔಷಧ ಚೀಟಿಯನ್ನು ಸಿದ್ಧವಾಗಿಡಿ.',
+    'ತುರ್ತು ಪರಿಸ್ಥಿತಿ ಎನಿಸಿದರೆ ಈಗಲೇ {emergency}ಗೆ ಕರೆ ಮಾಡಿ. ಆಂಬುಲೆನ್ಸ್‌ಗಾಗಿ {ambulance}ಗೆ ಕರೆ ಮಾಡಿ.',
+    '{name} ಅವರ ಸಂಖ್ಯೆ ಇನ್ನೂ ಇಲ್ಲ. ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಸೇರಿಸಿ.',
+    'ನಮಸ್ಕಾರ {chemist}, ದಯವಿಟ್ಟು {medicine}{quantity} ಕಳುಹಿಸಿ. ಔಷಧ ಚೀಟಿ ಕೊಟ್ಟವರು {doctor}. — {patient}',
+    'ನಮಸ್ಕಾರ {name}, ನಾನು {patient}. ಸಮಯ ಇದ್ದಾಗ ನನಗೆ ಕರೆ ಮಾಡಿ.',
+    '{patient} ಅವರು {time}ಕ್ಕೆ {medicine} ತೆಗೆದುಕೊಂಡರು.',
+    ', {count} ಮಾತ್ರೆಗಳು',
+  ],
+  ml: [
+    '{name} എന്നയാളെ വിളിക്കട്ടേ? ഉറപ്പാക്കാൻ വിളിക്കുക എന്ന ബട്ടൺ അമർത്തുക.',
+    '{name} എന്നയാൾക്ക് WhatsApp സന്ദേശം അയയ്ക്കട്ടേ? ഉറപ്പാക്കാൻ അയയ്ക്കുക എന്ന ബട്ടൺ അമർത്തുക.',
+    'ഈ ഫാർമസികളിൽ നിന്ന് {medicine} വാങ്ങാം. മരുന്നിന്റെ കുറിപ്പടി തയ്യാറാക്കി വയ്ക്കുക.',
+    'അടിയന്തരാവസ്ഥയാണെന്ന് തോന്നിയാൽ ഉടൻ {emergency} വിളിക്കുക. ആംബുലൻസിന് {ambulance} വിളിക്കുക.',
+    '{name} എന്നയാളുടെ നമ്പർ ഇനിയും ചേർത്തിട്ടില്ല. ക്രമീകരണങ്ങളിൽ ചേർക്കുക.',
+    'നമസ്കാരം {chemist}, ദയവായി {medicine}{quantity} അയയ്ക്കുക. കുറിപ്പടി നൽകിയത് {doctor}. — {patient}',
+    'നമസ്കാരം {name}, ഞാൻ {patient} ആണ്. സമയം കിട്ടുമ്പോൾ വിളിക്കൂ.',
+    '{patient} {time}-ന് {medicine} കഴിച്ചു.',
+    ', {count} ഗുളികകൾ',
+  ],
+  gu: [
+    '{name}ને ફોન કરું? પુષ્ટિ કરવા કૉલ દબાવો.',
+    '{name}ને WhatsApp પર સંદેશ મોકલું? પુષ્ટિ કરવા મોકલો દબાવો.',
+    'આ દવાની દુકાનોમાંથી {medicine} મંગાવી શકો છો. દવાનું પર્ચું તૈયાર રાખો.',
+    'કટોકટી લાગે તો હમણાં જ {emergency} પર ફોન કરો. એમ્બ્યુલન્સ માટે {ambulance} પર ફોન કરો.',
+    '{name}નો નંબર હજુ નથી. સેટિંગ્સમાં ઉમેરો.',
+    'નમસ્તે {chemist}, કૃપા કરીને {medicine}{quantity} મોકલો. પર્ચું {doctor}નું છે. — {patient}',
+    'નમસ્તે {name}, હું {patient} છું. સમય મળે ત્યારે મને ફોન કરો.',
+    '{patient}એ {time} વાગ્યે {medicine} લીધી.',
+    ', {count} ગોળીઓ',
+  ],
+  pa: [
+    '{name} ਨੂੰ ਫ਼ੋਨ ਕਰਾਂ? ਪੁਸ਼ਟੀ ਲਈ ਕਾਲ ਦਬਾਓ।',
+    '{name} ਨੂੰ WhatsApp ਸੁਨੇਹਾ ਭੇਜਾਂ? ਪੁਸ਼ਟੀ ਲਈ ਭੇਜੋ ਦਬਾਓ।',
+    'ਇਨ੍ਹਾਂ ਦਵਾਈ ਦੀਆਂ ਦੁਕਾਨਾਂ ਤੋਂ {medicine} ਮੰਗਵਾ ਸਕਦੇ ਹੋ। ਦਵਾਈ ਦਾ ਪਰਚਾ ਤਿਆਰ ਰੱਖੋ।',
+    'ਜੇ ਹਾਲਤ ਐਮਰਜੈਂਸੀ ਵਰਗੀ ਲੱਗੇ ਤਾਂ ਹੁਣੇ {emergency} ਤੇ ਫ਼ੋਨ ਕਰੋ। ਐਂਬੂਲੈਂਸ ਲਈ {ambulance} ਤੇ ਫ਼ੋਨ ਕਰੋ।',
+    '{name} ਦਾ ਨੰਬਰ ਅਜੇ ਨਹੀਂ ਹੈ। ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਜੋੜੋ।',
+    'ਸਤ ਸ੍ਰੀ ਅਕਾਲ {chemist}, ਕਿਰਪਾ ਕਰਕੇ {medicine}{quantity} ਭੇਜੋ। ਪਰਚਾ {doctor} ਦਾ ਹੈ। — {patient}',
+    'ਸਤ ਸ੍ਰੀ ਅਕਾਲ {name}, ਮੈਂ {patient} ਹਾਂ। ਜਦੋਂ ਸਮਾਂ ਮਿਲੇ ਮੈਨੂੰ ਫ਼ੋਨ ਕਰੋ।',
+    '{patient} ਨੇ {time} ਵਜੇ {medicine} ਲਈ।',
+    ', {count} ਗੋਲੀਆਂ',
+  ],
+  or: [
+    '{name}ଙ୍କୁ ଫୋନ କରିବି କି? ନିଶ୍ଚିତ କରିବାକୁ କଲ୍ ବଟନ୍ ଦବାନ୍ତୁ।',
+    '{name}ଙ୍କୁ WhatsAppରେ ବାର୍ତ୍ତା ପଠାଇବି କି? ନିଶ୍ଚିତ କରିବାକୁ ପଠାନ୍ତୁ ବଟନ୍ ଦବାନ୍ତୁ।',
+    'ଏହି ଔଷଧ ଦୋକାନଗୁଡ଼ିକରୁ {medicine} ମଗାଇପାରିବେ। ଔଷଧ ଚିଠା ପାଖରେ ରଖନ୍ତୁ।',
+    'ଜରୁରୀ ସ୍ଥିତି ଲାଗିଲେ ଏବେ {emergency}କୁ ଫୋନ କରନ୍ତୁ। ଆମ୍ବୁଲାନ୍ସ ପାଇଁ {ambulance}କୁ ଫୋନ କରନ୍ତୁ।',
+    '{name}ଙ୍କ ନମ୍ବର ଏଯାଏ ନାହିଁ। ସେଟିଂସ୍‌ରେ ଯୋଡ଼ନ୍ତୁ।',
+    'ନମସ୍କାର {chemist}, ଦୟାକରି {medicine}{quantity} ପଠାନ୍ତୁ। ଔଷଧ ଚିଠା ଦେଇଛନ୍ତି {doctor}। — {patient}',
+    'ନମସ୍କାର {name}, ମୁଁ {patient}। ସମୟ ମିଳିଲେ ମୋତେ ଫୋନ କରନ୍ତୁ।',
+    '{patient} {time}ରେ {medicine} ନେଲେ।',
+    ', {count}ଟି ବଟିକା',
+  ],
+  ur: [
+    'کیا میں {name} کو فون کروں؟ تصدیق کے لیے کال دبائیں۔',
+    'کیا میں {name} کو WhatsApp پر پیغام بھیجوں؟ تصدیق کے لیے بھیجیں دبائیں۔',
+    'ان دواؤں کی دکانوں سے {medicine} منگوا سکتے ہیں۔ اپنا نسخہ تیار رکھیں۔',
+    'اگر ہنگامی صورت لگے تو ابھی {emergency} پر فون کریں۔ ایمبولینس کے لیے {ambulance} پر فون کریں۔',
+    'میرے پاس ابھی {name} کا نمبر نہیں ہے۔ ترتیبات میں شامل کریں۔',
+    'آداب {chemist}، براہِ کرم {medicine}{quantity} بھیجیں۔ نسخہ {doctor} نے لکھا ہے۔ — {patient}',
+    'آداب {name}، میں {patient} ہوں۔ جب موقع ملے مجھے فون کریں۔',
+    '{patient} نے {time} پر {medicine} لی۔',
+    '، {count} گولیاں',
+  ],
+  as: [
+    '{name}ক ফোন কৰোঁ নেকি? নিশ্চিত কৰিবলৈ কল বুটাম টিপক।',
+    '{name}ক WhatsAppত বাৰ্তা পঠিয়াওঁ নেকি? নিশ্চিত কৰিবলৈ পঠাওক বুটাম টিপক।',
+    'এই ঔষধৰ দোকানবোৰৰ পৰা {medicine} আনিব পাৰে। চিকিৎসাপত্ৰ হাতত ৰাখক।',
+    'জৰুৰী অৱস্থা যেন লাগিলে এতিয়াই {emergency}লৈ ফোন কৰক। এম্বুলেঞ্চৰ বাবে {ambulance}লৈ ফোন কৰক।',
+    '{name}ৰ নম্বৰ এতিয়াও নাই। ছেটিংছত যোগ কৰক।',
+    'নমস্কাৰ {chemist}, অনুগ্ৰহ কৰি {medicine}{quantity} পঠাওক। চিকিৎসাপত্ৰ দিছে {doctor}। — {patient}',
+    'নমস্কাৰ {name}, মই {patient}। সময় পালে মোক ফোন কৰিব।',
+    '{patient}এ {time}ত {medicine} খালে।',
+    ', {count}টা বড়ি',
+  ],
+}
+
+const contactCopyKeys = ['call', 'whatsapp', 'order', 'emergency', 'noNumber', 'refillDraft', 'familyDraft', 'doseDraft', 'quantity']
+const contactCatalogs = Object.fromEntries(Object.entries(contactCopy).map(([language, values]) => [
+  language, Object.fromEntries(contactCopyKeys.map((key, index) => [key, values[index]])),
+]))
+
+const contactIntents = new Set(contactCopyKeys.slice(0, 5))
+const draftKeys = { refill: 'refillDraft', family: 'familyDraft', dose: 'doseDraft' }
+
+export function whatsappText(kind, language, vars = {}) {
+  const catalog = Object.hasOwn(contactCatalogs, language) ? contactCatalogs[language] : contactCatalogs.en
+  if (!Object.hasOwn(draftKeys, kind)) return ''
+  const quantity = vars.count == null || vars.count === '' ? '' : fillReply(catalog.quantity, vars)
+  return fillReply(catalog[draftKeys[kind]], { ...vars, quantity })
+}
+
+export function reply(intent, language, med, schedule = SAMPLE, vars = {}) {
   const locale = Object.hasOwn(replies, language) ? language : 'en'
   const catalog = replies[locale]
+  if (contactIntents.has(intent)) {
+    const medicine = med?.generic ?? med?.name ?? vars.medicine
+    if (intent === 'order' && !medicine) return catalog.clarify
+    if (['call', 'whatsapp', 'noNumber'].includes(intent) && !vars.name) return catalog.clarify
+    return fillReply(contactCatalogs[locale][intent], { ...vars, medicine, emergency: EMERGENCY, ambulance: AMBULANCE })
+  }
   const template = Object.hasOwn(catalog, intent) ? catalog[intent] : catalog.help
   const index = SAMPLE.findIndex(item => item.id === med?.id)
 
@@ -700,7 +904,35 @@ export function dayKey(date = new Date()) {
 }
 
 export function freshState() {
-  return { version: 1, meds: SAMPLE.map(med => ({ ...med })), doses: {}, events: [], tickets: [], prefs: { language: 'mix', audio: true, text: false } }
+  return {
+    version: 1,
+    patient: 'Asha',
+    contacts: {
+      family: { name: 'Riya', relation: 'daughter', phone: '' },
+      doctor: { name: 'Dr. Mehta', phone: '' },
+      chemist: { name: 'Sharma Medical', phone: '' },
+    },
+    meds: SAMPLE.map(med => ({ ...med })),
+    doses: {},
+    events: [],
+    tickets: [],
+    prefs: { language: 'mix', audio: true, text: false },
+  }
+}
+
+function savedName(value) {
+  if (typeof value !== 'string') return null
+  const name = value.trim()
+  return name.length >= 1 && name.length <= 40 ? name : null
+}
+
+function loadContacts(defaults, saved) {
+  return Object.fromEntries(Object.entries(defaults).map(([role, fallback]) => {
+    const contact = saved?.[role]
+    const name = savedName(contact?.name)
+    const phone = typeof contact?.phone === 'string' ? (contact.phone.trim() ? indianMobile(contact.phone) : '') : null
+    return [role, name && phone !== null ? { ...fallback, name, phone } : fallback]
+  }))
 }
 
 export function loadState(storage) {
@@ -710,6 +942,8 @@ export function loadState(storage) {
     const initial = freshState()
     return {
       ...initial,
+      patient: savedName(saved.patient) ?? initial.patient,
+      contacts: loadContacts(initial.contacts, saved.contacts),
       meds: initial.meds.map(med => {
         const stock = saved.meds?.find?.(item => item.id === med.id)?.stock
         return Number.isInteger(stock) && stock >= 0 && stock <= 999 ? { ...med, stock } : med
