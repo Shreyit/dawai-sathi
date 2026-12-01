@@ -67,24 +67,32 @@ function linksFor(kind, { medId, target } = {}) {
   const code = language()
   const vars = person => ({ patient: state.patient ?? 'Asha', name: contact(person).name, chemist: contact('chemist').name, doctor: contact('doctor').name, medicine: med?.generic ?? med?.name ?? '', time: timeFormatter.format(new Date()) })
   const call = person => telLink(contact(person).phone)
-    ? { label: tr('connect.call', { name: contact(person).name }), href: telLink(contact(person).phone), icon: 'phone' }
-    : { label: tr('connect.addnumber', { name: contact(person).name }), action: 'contacts', icon: 'user-plus' }
+    ? { label: tr('connect.call', { name: contact(person).name }), href: telLink(contact(person).phone), icon: 'phone', tone: 'call' }
+    : { label: tr('connect.addnumber', { name: contact(person).name }), action: 'contacts', icon: 'user-plus', tone: 'add' }
   const chat = (person, kindText) => ({ label: tr('connect.whatsapp', { name: contact(person).name }), href: whatsappLink(contact(person).phone, whatsappText(kindText, code, vars(person))), icon: 'whatsapp', tone: 'whatsapp' })
   switch (kind) {
     case 'call': return target === 'chemist' ? [call('chemist'), chat('chemist', 'refill')] : [call(target), chat(target, 'family')]
-    case 'refill': return [chat('chemist', 'refill'), { label: tr('connect.order'), action: 'order', icon: 'cart' }]
-    case 'order': return med ? pharmacyLinks(med.generic ?? med.name).map(link => ({ label: link.name, href: link.url, icon: 'external' })) : []
-    case 'clinical': return [call('doctor'), { label: tr('connect.esanjeevani'), href: ESANJEEVANI, icon: 'doctor' }, { label: tr('connect.emergency'), href: `tel:${EMERGENCY}`, icon: 'siren', tone: 'danger' }]
+    case 'refill': return [chat('chemist', 'refill'), { label: tr('connect.order'), action: 'order', icon: 'cart', tone: 'pharmacy' }]
+    case 'order': return med ? pharmacyLinks(med.generic ?? med.name).map(link => ({ label: link.name, href: link.url, badge: PHARMACY_BADGES[link.id], tone: 'pharmacy' })) : []
+    case 'clinical': return [call('doctor'), { label: tr('connect.esanjeevani'), href: ESANJEEVANI, icon: 'doctor', tone: 'doctor' }, { label: tr('connect.emergency'), href: `tel:${EMERGENCY}`, icon: 'siren', tone: 'danger' }]
     default: return []
   }
+}
+
+// Monogram badges in each pharmacy's own colour (not their logos).
+const PHARMACY_BADGES = {
+  '1mg': { text: '1mg', color: '#ff6f61' },
+  pharmeasy: { text: 'PE', color: '#10847e' },
+  apollo: { text: 'A', color: '#f08c00' },
+  netmeds: { text: 'N', color: '#00a0a0' },
 }
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
 
 function linkMarkup(links) {
   return links.map((link, index) => link.href
-    ? `<a class="action-link ${link.tone ?? ''}" href="${escapeHtml(link.href)}" ${link.href.startsWith('http') ? 'target="_blank" rel="noopener"' : ''}>${icon(link.icon)}<span>${escapeHtml(link.label)}</span></a>`
-    : `<button type="button" class="action-link" data-link-action="${link.action}" data-index="${index}">${icon(link.icon)}<span>${escapeHtml(link.label)}</span></button>`).join('')
+    ? `<a class="action-link ${link.tone ?? ''}" href="${escapeHtml(link.href)}" ${link.href.startsWith('http') ? 'target="_blank" rel="noopener"' : ''}>${link.badge ? `<span class="brand-dot" style="--tone:${link.badge.color}">${link.badge.text}</span>` : icon(link.icon)}<span>${escapeHtml(link.label)}</span></a>`
+    : `<button type="button" class="action-link ${link.tone ?? ''}" data-link-action="${link.action}" data-index="${index}">${icon(link.icon)}<span>${escapeHtml(link.label)}</span></button>`).join('')
 }
 
 function showBoxActions(links) {
@@ -146,6 +154,7 @@ function stopSession() {
   cloudHandle = undefined
   stopSpeaking()
   $('#chat-mic').setAttribute('aria-pressed', 'false')
+  $('#assistant').classList.remove('listening')
 }
 
 function closeFallback() {
@@ -451,9 +460,15 @@ function appendChat(text, from, sourceLabel = '', links = []) {
   log.scrollTop = log.scrollHeight
 }
 
+function talking(on) {
+  $('.mascot-perch')?.classList.toggle('talking', on)
+  parrot?.setMood(on ? 'talk' : 'idle')
+}
+
 function speakAnswer(text, code) {
   if (!state.prefs.audio) return
-  void say(text, langInfo(code))
+  talking(true)
+  say(text, langInfo(code)).finally(() => talking(false))
 }
 
 function answer(text, intent, code, links = []) {
@@ -490,7 +505,11 @@ function toggleChatListening() {
   if (button.getAttribute('aria-pressed') === 'true') return stopSession()
   startListening({
     explicit: true,
-    onStart: () => button.setAttribute('aria-pressed', 'true'),
+    onStart: () => {
+      button.setAttribute('aria-pressed', 'true')
+      $('#assistant').classList.add('listening')
+      parrot?.setMood('listen')
+    },
     onText: text => {
       button.setAttribute('aria-pressed', 'false')
       if (text.trim()) ask(text.trim())
@@ -563,12 +582,14 @@ function setLanguage(code, message = 'Voice preference saved') {
 
 function openConnect(focus = 'family') {
   const order = state.meds.map(med => `<div class="order-row"><strong>${med.generic ?? med.name}</strong><div class="action-links">${linkMarkup(linksFor('order', { medId: med.id }))}</div></div>`).join('')
-  const section = (id, title, links, extra = '') => `<section class="connect-section" data-section="${id}"><h3>${title}</h3>${extra}<div class="action-links">${linkMarkup(links)}</div></section>`
+  const sectionIcons = { family: 'family', doctor: 'doctor', chemist: 'whatsapp', order: 'cart', emergency: 'siren' }
+  const heading = (id, title) => `<h3><span class="section-icon">${icon(sectionIcons[id])}</span>${title}</h3>`
+  const section = (id, title, links, extra = '') => `<section class="connect-section" data-section="${id}">${heading(id, title)}${extra}<div class="action-links">${linkMarkup(links)}</div></section>`
   $('#connect-body').innerHTML = [
     section('family', `${tr('contacts.family')} · ${escapeHtml(contact('family').name)}`, linksFor('call', { target: 'family' })),
-    section('doctor', tr('connect.doctor'), [...linksFor('call', { target: 'doctor' }).slice(0, 1), { label: tr('connect.esanjeevani'), href: ESANJEEVANI, icon: 'doctor' }]),
+    section('doctor', tr('connect.doctor'), [...linksFor('call', { target: 'doctor' }).slice(0, 1), { label: tr('connect.esanjeevani'), href: ESANJEEVANI, icon: 'doctor', tone: 'doctor' }]),
     section('chemist', `${tr('contacts.chemist')} · ${escapeHtml(contact('chemist').name)}`, linksFor('call', { target: 'chemist' })),
-    `<section class="connect-section" data-section="order"><h3>${tr('connect.order')}</h3><p class="microcopy">${tr('connect.order.hint')}</p>${order}</section>`,
+    `<section class="connect-section" data-section="order">${heading('order', tr('connect.order'))}<p class="microcopy">${tr('connect.order.hint')}</p>${order}</section>`,
     section('emergency', tr('connect.emergency'), [{ label: tr('connect.emergency'), href: `tel:${EMERGENCY}`, icon: 'siren', tone: 'danger' }, { label: tr('connect.ambulance'), href: `tel:${AMBULANCE}`, icon: 'ambulance', tone: 'danger' }]),
   ].join('')
   const dialog = $('#connect-dialog')
@@ -614,6 +635,32 @@ const actions = [
   ['Order medicines', 'cart', () => openConnect('order')],
 ]
 let tourModule
+let parrot
+let tourParrot
+let tourParrotTimer
+let parrotModule
+
+// Loads the 3D parrot when WebGL works; the SVG parrot stays as the fallback.
+function loadParrot() {
+  parrotModule ??= import('./parrot3d.js').catch(() => null)
+  return parrotModule
+}
+
+function mountHomeParrot() {
+  loadParrot().then(module => {
+    if (!module || parrot) return
+    parrot = module.mountParrot($('#parrot-home'))
+    if (parrot) $('.mascot-art').classList.add('has-3d')
+  })
+}
+
+function mountTourParrot() {
+  loadParrot().then(module => {
+    if (!module) return
+    tourParrot ??= module.mountParrot($('#parrot-tour'), { scale: 1.1 })
+    if (tourParrot) $('#tour-mascot').classList.add('has-3d')
+  })
+}
 
 function openTour() {
   tourModule ??= import('./tour.js')
@@ -627,8 +674,18 @@ function openTour() {
       closeFallback()
       paintBox('IDLE')
     },
-    onClose: () => $('#tour-replay').focus({ preventScroll: true }),
-  })).catch(() => {})
+    reveal,
+    onStep: () => {
+      tourParrot?.setMood('fly')
+      clearTimeout(tourParrotTimer)
+      tourParrotTimer = setTimeout(() => tourParrot?.setMood('talk'), 950)
+    },
+    onClose: () => {
+      tourParrot?.setMood('idle')
+      if (phone.matches) jump('#today')
+      $('#tour-replay').focus({ preventScroll: true })
+    },
+  })).then(() => mountTourParrot()).catch(() => {})
 }
 
 let pendingLanguage
@@ -648,12 +705,59 @@ function openLanguages() {
   $('#lang-grid [aria-checked="true"]')?.focus()
 }
 
+const VIEWS = { '#today': 'today', '#soundbox': 'today', '#schedule': 'medicines', '#assistant': 'ask', '#care': 'family', '#settings': 'settings' }
+const CARDS = { today: '#soundbox', medicines: '#schedule', ask: '#assistant', family: '#care', settings: '#settings' }
+const phone = matchMedia('(max-width: 820px)')
+let spyLock = 0
+
+function setView(view) {
+  if (view) document.body.dataset.view = view
+}
+
+// Briefly animates a card's border so the person sees where they landed.
+function spotlight(card) {
+  if (!card) return
+  card.classList.remove('spotlight')
+  void card.offsetWidth
+  card.classList.add('spotlight')
+  clearTimeout(card.spotlightTimer)
+  card.spotlightTimer = setTimeout(() => card.classList.remove('spotlight'), 3300)
+  if (card.id === 'assistant') parrot?.setMood('happy')
+}
+
 function jump(hash) {
-  const target = document.querySelector(hash)
-  if (!target) return
+  const view = VIEWS[hash]
+  if (!view) return
   if (location.hash !== hash) history.pushState(null, '', hash)
+  spyLock = Date.now() + 1200
   setNav(hash === '#soundbox' ? '#today' : hash)
-  target.scrollIntoView({ block: 'start', behavior: 'instant' })
+  const card = $(CARDS[view])
+  if (phone.matches) {
+    setView(view)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  } else {
+    const target = view === 'today' ? $('#today') : card
+    target.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  }
+  spotlight(card)
+}
+
+// Reveals the phone tab that holds an element (used by the tour).
+function reveal(selector) {
+  const node = selector && $(selector)
+  if (!node || !phone.matches) return
+  const card = node.closest('.card')
+  const view = (card && Object.entries(CARDS).find(([, id]) => id === `#${card.id}`)?.[0]) || 'today'
+  setView(view)
+  setNav(view === 'today' ? '#today' : CARDS[view])
+}
+
+function moveIndicator() {
+  const current = $('.app-nav a[aria-current]')
+  const bar = $('.nav-indicator')
+  if (!current || !bar) return
+  bar.style.width = `${current.offsetWidth}px`
+  bar.style.transform = `translateX(${current.offsetLeft}px)`
 }
 
 function setNav(current) {
@@ -661,6 +765,7 @@ function setNav(current) {
     if (link.getAttribute('href') === current) link.setAttribute('aria-current', 'location')
     else link.removeAttribute('aria-current')
   })
+  moveIndicator()
 }
 
 function watchSections() {
@@ -668,6 +773,8 @@ function watchSections() {
   const visible = new Map()
   const observer = new IntersectionObserver(entries => {
     entries.forEach(entry => visible.set(entry.target.id, entry.intersectionRatio))
+    if (phone.matches || Date.now() < spyLock) return
+    if (scrollY < 120) return setNav('#today')
     const best = [...visible.entries()].sort((a, b) => b[1] - a[1])[0]
     if (best && best[1] > 0) setNav(sections[best[0]])
   }, { threshold: [0, 0.25, 0.5, 0.75, 1], rootMargin: '-80px 0px -35% 0px' })
@@ -705,7 +812,11 @@ function bindUI() {
     jump(hash)
     $(hash)?.focus({ preventScroll: true })
   })
-  addEventListener('hashchange', () => setNav(location.hash || '#today'))
+  addEventListener('hashchange', () => {
+    const hash = VIEWS[location.hash] ? location.hash : '#today'
+    setNav(hash === '#soundbox' ? '#today' : hash)
+    if (phone.matches) setView(VIEWS[hash])
+  })
   $('#language').replaceChildren(...Object.entries(LANGUAGES).map(([value, info]) => new Option(value === 'mix' ? 'Hinglish' : `${info.native} · ${info.label}`, value)))
   $('#language').addEventListener('change', event => setLanguage(event.target.value))
   $('#lang-open').addEventListener('click', openLanguages)
@@ -800,6 +911,7 @@ function bindUI() {
     attempt = 0
     const outcome = writeDose('taken', mode.id, 'button')
     speak(reply(outcome, language(), medFor(mode.id)), 'SPEAKING', () => paintBox('LOGGED'))
+    parrot?.setMood('happy')
   })
   $('#cancel-confirm').addEventListener('click', closeFallback)
   bindEntry('#voice-form', '#voice-input', value => processInput(value, 'text'))
@@ -888,7 +1000,26 @@ renderDebug()
 paintBox('IDLE')
 $('#box-caption').textContent = tr('soundbox.ready')
 watchSections()
-if (location.hash) setNav(location.hash)
+document.body.dataset.view = VIEWS[location.hash] ?? 'today'
+setNav(location.hash && VIEWS[location.hash] ? (location.hash === '#soundbox' ? '#today' : location.hash) : '#today')
+addEventListener('resize', moveIndicator)
+document.fonts?.ready.then(moveIndicator)
+addEventListener('pointermove', event => parrot?.lookAt(event.clientX, event.clientY), { passive: true })
+// Tap ripple on interactive controls.
+document.addEventListener('pointerdown', event => {
+  const control = event.target.closest('.button, .chips button, .quick-tile, .action-link, .app-nav a, .icon-button, .lang-option, .lang-button, .dose-row, .device-touch, .activity-tabs button')
+  if (!control || control.disabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const rect = control.getBoundingClientRect()
+  const size = Math.max(rect.width, rect.height) * 2
+  const wave = document.createElement('span')
+  wave.className = 'ripple'
+  Object.assign(wave.style, { width: `${size}px`, height: `${size}px`, left: `${event.clientX - rect.left - size / 2}px`, top: `${event.clientY - rect.top - size / 2}px` })
+  control.append(wave)
+  wave.addEventListener('animationend', () => wave.remove())
+})
+const loadScenes = () => import('./scenes.js').then(({ mountScenes }) => mountScenes()).catch(() => {})
+if ('requestIdleCallback' in window) requestIdleCallback(() => { loadScenes(); mountHomeParrot() }, { timeout: 1200 })
+else setTimeout(() => { loadScenes(); mountHomeParrot() }, 100)
 speechCapabilities().then(result => { caps = result; renderVoiceInfo() })
 if (readStore(WELCOME_KEY) !== 'done') setTimeout(openLanguages, 500)
 else if (readStore(TOUR_KEY) !== 'done') setTimeout(openTour, 900)

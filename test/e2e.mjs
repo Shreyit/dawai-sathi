@@ -23,6 +23,13 @@ const languageDialog = '#lang-dialog'
 const doseKeys = { Pending: 'dose.pending', Reported: 'dose.taken', Skipped: 'dose.skipped' }
 const pharmacyHosts = ['www.1mg.com', 'pharmeasy.in', 'www.apollopharmacy.in', 'www.netmeds.com']
 const indiaContactHosts = new Set([...pharmacyHosts, 'wa.me', 'esanjeevani.mohfw.gov.in'])
+const phoneTabs = {
+  today: ['#today', '#soundbox'],
+  medicines: ['#schedule', '#schedule'],
+  ask: ['#assistant', '#assistant'],
+  family: ['#care', '#care'],
+  settings: ['#settings', '#settings'],
+}
 
 async function expectText(locator, expected) {
   const actual = (await locator.innerText()).trim()
@@ -566,15 +573,105 @@ async function expectMobileWithoutOverflow(page) {
   assert.ok(scrollWidth <= width, `Page scrollWidth ${scrollWidth}px exceeds viewport ${width}px`)
 }
 
-check('Mobile 390×844 has no horizontal page scroll', async page => {
+async function visitPhoneTab(page, view) {
+  const [href, card] = phoneTabs[view]
+  await page.locator(`nav.app-nav a[href="${href}"]`).click()
+  await page.locator(`body[data-view="${view}"] ${card}`).waitFor({ state: 'visible' })
+}
+
+async function expectAllPhoneTabsWithoutOverflow(page) {
+  for (const view of Object.keys(phoneTabs)) {
+    await visitPhoneTab(page, view)
+    await expectMobileWithoutOverflow(page)
+  }
+}
+
+check('Mobile 390×844 has no horizontal page scroll on any tab', async page => {
   await page.waitForLoadState('networkidle')
-  await expectMobileWithoutOverflow(page)
+  await expectAllPhoneTabsWithoutOverflow(page)
 }, { viewport: mobile })
+
+check('Phone tabs each show exactly one card, and Today also shows the hero', async page => {
+  for (const [view, [href, card]] of Object.entries(phoneTabs)) {
+    await visitPhoneTab(page, view)
+    const visibleCards = page.locator('.dashboard > .card:visible')
+    assert.deepEqual(await visibleCards.evaluateAll(cards => cards.map(node => `#${node.id}`)), [card])
+    const currentLinks = page.locator('nav.app-nav a[aria-current="location"]')
+    assert.deepEqual(await currentLinks.evaluateAll(links => links.map(link => link.getAttribute('href'))), [href])
+    assert.equal(await page.locator('.hero').isVisible(), view === 'today', view)
+  }
+}, { viewport: mobile })
+
+check('Desktop Ask Saathi navigation highlights the card and stays current after scrolling', async page => {
+  const link = page.locator('nav.app-nav').getByRole('link', { name: 'Ask Saathi', exact: true })
+  await page.waitForLoadState('networkidle')
+  const startY = await page.evaluate(() => scrollY)
+  await link.click()
+  await page.locator('#assistant.spotlight').waitFor({ state: 'attached' })
+  await page.evaluate(start => new Promise((resolve, reject) => {
+    let previous = start
+    let stableFrames = 0
+    let frame
+    const timeout = setTimeout(() => {
+      cancelAnimationFrame(frame)
+      reject(new Error('Ask Saathi scroll did not settle'))
+    }, 5000)
+    function observe() {
+      stableFrames = scrollY !== start && scrollY === previous ? stableFrames + 1 : 0
+      previous = scrollY
+      if (stableFrames >= 5) {
+        clearTimeout(timeout)
+        resolve()
+      } else frame = requestAnimationFrame(observe)
+    }
+    frame = requestAnimationFrame(observe)
+  }), startY)
+  assert.deepEqual(
+    await page.locator('nav.app-nav a[aria-current="location"]').evaluateAll(links => links.map(item => item.getAttribute('href'))),
+    ['#assistant'],
+  )
+}, { reducedMotion: 'no-preference' })
+
+check('Pointerdown creates a button ripple that removes itself', async page => {
+  const button = page.locator('#remind.button')
+  const bounds = await button.boundingBox()
+  assert.ok(bounds)
+  await button.dispatchEvent('pointerdown', { clientX: bounds.x + bounds.width / 2, clientY: bounds.y + bounds.height / 2 })
+  const ripple = button.locator('.ripple')
+  await ripple.waitFor({ state: 'attached' })
+  await ripple.waitFor({ state: 'detached' })
+}, { reducedMotion: 'no-preference' })
+
+check('Ask Saathi shows the WebGL parrot or its SVG fallback', async page => {
+  await page.evaluate(() => new Promise(resolve => requestIdleCallback(() => resolve(), { timeout: 1500 })))
+  await page.waitForLoadState('networkidle')
+  const canvas = page.locator('#parrot-home canvas')
+  const fallback = page.locator('#assistant .mascot-perch svg')
+  const fallbackVisible = await fallback.isVisible()
+    && await fallback.evaluate(svg => getComputedStyle(svg.closest('.mascot-perch')).opacity !== '0')
+  assert.ok(await canvas.isVisible() || fallbackVisible, 'The parrot canvas or SVG is visible')
+})
+
+for (const reducedMotion of ['no-preference', 'reduce']) {
+  check(`Speaking rings follow the ${reducedMotion} motion preference`, async page => {
+    await page.evaluate(() => { window.testSpeech.holdPlayback = true })
+    await say(page, 'Before or after food?')
+    const stage = page.locator('#device-stage[data-state="SPEAKING"]')
+    await stage.waitFor()
+    await expectUtterance(page, await caption(page).innerText(), 'en-IN')
+    const rings = stage.locator('.sound-rings i')
+    assert.ok(await rings.count() > 0, 'The soundbox renders rings')
+    const animationCounts = await rings.evaluateAll(elements => elements.map(element => element.getAnimations().length))
+    assert.ok(animationCounts.every(count => reducedMotion === 'reduce' ? count === 0 : count > 0), animationCounts.join(', '))
+    await page.evaluate(() => window.testSpeech.finishPlayback())
+  }, { reducedMotion })
+}
 
 for (const [name, viewport] of [['desktop', desktop], ['mobile', mobile]]) {
   check(`${name} full-page screenshot`, async page => {
     await mkdir(screenshots, { recursive: true })
     await page.waitForLoadState('networkidle')
+    if (viewport === mobile) await visitPhoneTab(page, 'today')
     await page.screenshot({ path: join(screenshots, `${name}.png`), fullPage: true, animations: 'disabled' })
   }, { viewport })
 }
@@ -666,9 +763,10 @@ for (const [language, name, dir, script] of [
     const html = page.locator('html')
     assert.equal(await html.getAttribute('lang'), language)
     assert.equal(await html.getAttribute('dir'), dir)
+    await visitPhoneTab(page, 'today')
     await expectText(page.locator('#soundbox-title'), script)
     await page.waitForLoadState('networkidle')
-    await expectMobileWithoutOverflow(page)
+    await expectAllPhoneTabsWithoutOverflow(page)
     await page.locator('#lang-open').click()
     const picker = page.locator(`${languageDialog}:modal`)
     await picker.waitFor({ state: 'visible' })
@@ -744,9 +842,14 @@ check('Resetting demo data preserves tour completion', async page => {
   await expectNoAutoTour(page)
 })
 
-check('Mobile tour card stays within 390×844 with no horizontal overflow at every step', async page => {
+check('Mobile tour reveals the right tabs and stays within 390×844 at every step', async page => {
+  const tourViews = ['today', 'today', 'today', 'today', 'medicines', 'ask', 'family']
   for (let step = 1; step <= 7; step++) {
     await expectTourStep(page, step)
+    const view = tourViews[step - 1]
+    const [, target] = phoneTabs[view]
+    assert.equal(await page.locator('body').getAttribute('data-view'), view, `Tour step ${step}`)
+    await page.locator(target).waitFor({ state: 'visible' })
     await page.waitForFunction(() => {
       const card = document.querySelector('#tour .tour-card')
       if (!card) return false
@@ -762,6 +865,7 @@ check('Mobile tour card stays within 390×844 with no horizontal overflow at eve
 }, { ...firstVisit, viewport: mobile })
 
 check('Mobile bottom navigation itself is fixed and has five in-viewport targets at least 44px tall', async page => {
+  await visitPhoneTab(page, 'settings')
   const nav = page.locator('nav.app-nav')
   const links = nav.getByRole('link')
   assert.equal(await links.count(), 5)
@@ -769,12 +873,13 @@ check('Mobile bottom navigation itself is fixed and has five in-viewport targets
   const layout = await nav.evaluate(element => {
     const style = getComputedStyle(element)
     const bounds = [...element.querySelectorAll('a')].map(link => link.getBoundingClientRect().toJSON())
-    return { position: style.position, bottom: style.bottom, bounds, width: innerWidth, height: innerHeight }
+    return { position: style.position, inset: parseFloat(style.bottom), bottom: element.getBoundingClientRect().bottom, bounds, width: innerWidth, height: innerHeight }
   })
   assert.equal(layout.width, 390)
   assert.equal(layout.height, 844)
   assert.equal(layout.position, 'fixed')
-  assert.equal(layout.bottom, '0px')
+  assert.ok(layout.inset >= 0 && layout.inset <= 48, 'Bottom inset fits the tab bar and mobile safe area')
+  assert.ok(Math.abs(layout.height - layout.bottom - layout.inset) < 1, 'Tab bar follows the bottom inset')
   for (const [index, rect] of layout.bounds.entries()) {
     assert.ok(await links.nth(index).isVisible(), `Tab ${index + 1} is visible`)
     assert.ok(rect.height >= 44, `Tab ${index + 1} has a 44px tap target`)
@@ -822,7 +927,7 @@ async function runCheck(browser, url, { run, options }) {
     const response = await page.goto(url, { timeout: 15000 })
     assert.ok(response?.ok(), `Page request returned ${response?.status()}`)
     if (firstVisitTour && !firstVisitWelcome) await expectTourStep(page, 1, savedLanguage ?? 'mix')
-    await page.locator(schedule).first().waitFor()
+    await page.locator(schedule).first().waitFor({ state: 'attached' })
     await run(page)
     assert.deepEqual(errors, [], 'Browser console errors')
   } finally {

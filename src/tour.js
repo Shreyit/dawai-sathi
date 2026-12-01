@@ -29,6 +29,7 @@ function mobile() {
 
 function scrollToStep() {
   const selector = steps[index].target
+  options.reveal?.(selector)
   const node = selector && document.querySelector(selector)
   if (!node) return
   const rect = node.getBoundingClientRect()
@@ -116,6 +117,7 @@ function place() {
 function render() {
   const step = steps[index]
   const last = index === steps.length - 1
+  options.onStep?.(index)
   $('#tour-step').textContent = options.text('tour.step', { i: index + 1, n: steps.length })
   $('#tour-title').textContent = step.title()
   $('#tour-text').textContent = step.text()
