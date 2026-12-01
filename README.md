@@ -1,8 +1,33 @@
 # Dawai Saathi
 
+![Mitthu the parakeet and the Dawai Saathi soundbox](docs/dawai-saathi-hero.svg)
+
 Dawai Saathi is a personal project exploring a tabletop voice helper for daily medicine routines in India. It reminds a person in their preferred language, answers questions from a saved prescription schedule, records when they say they took a dose, and shows how family and a local chemist could coordinate refills.
 
-The first build is a browser simulation of a screenless soundbox with one large button. The companion interface is for caregiver setup, demonstration, and debugging. Hindi, Marathi, Hinglish, and English are the initial language targets.
+The browser demo uses a fictional household and prescription. It works with spoken input, sample phrases, or typed replies.
+
+## What’s in the demo
+
+- **Soundbox** · Play a reminder and ask which medicine is due, when to take it, or how many tablets are left. The 3D soundbox shows when it is speaking or listening.
+- **Ask Saathi** · Get spoken or written answers from the saved prescription. Mitthu, the 3D parakeet, guides the onboarding tour and responds as you interact. A static SVG is available when WebGL is unavailable.
+- **Medicine schedule** · See the sample medicines by generic name, meal timing, and stock. Reporting a dose updates the family preview and never decrements stock twice for the same dose.
+- **Phone navigation** · Today, Medicines, Ask Saathi, Family, and Settings each have a dedicated tab. The tour opens the relevant tab at each step.
+- **Contacts and refills** · Save Indian contact numbers, prepare WhatsApp drafts, or open pharmacy and teleconsultation links.
+
+## How a request flows
+
+```mermaid
+flowchart LR
+    Input["Speak, type, or pick a sample phrase"] --> Router["Route against the saved prescription"]
+    Router --> Question["Schedule, timing, purpose, or stock"]
+    Router --> Report["Clear report for the selected dose"]
+    Router --> Clinical["Symptoms, missed doses, or dose changes"]
+    Router --> Contact["Call, refill, or order request"]
+    Question --> Answer["Read the saved details"]
+    Report --> Log["Record once and update the family preview"]
+    Clinical --> Handoff["Show doctor and India emergency options"]
+    Contact --> Review["Review and open a link"]
+```
 
 ## Start here
 
@@ -14,7 +39,7 @@ The first build is a browser simulation of a screenless soundbox with one large 
 
 ## Run the prototype
 
-Requires Node 20 or later.
+Use Node.js 20.19 or 22.12 and later.
 
 ```sh
 npm install
@@ -25,13 +50,13 @@ npm run build    # production build in dist/
 npm run preview  # serve dist/
 ```
 
-The demo uses a fictional schedule and keeps its data in this browser's local storage. Use **Reset demo data** in Settings to start again. Browser speech recognition works in Chromium-based browsers. Sample phrases and typed replies use the same intent router and work everywhere.
+The browser demo saves its settings, contacts, and dose reports in local storage. **Reset demo data** in Settings clears the activity and restores sample stock while keeping contacts and preferences.
 
 ## Voice and languages
 
-Dawai Saathi supports 14 language options: English, Hinglish, Hindi, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Punjabi, Odia, Urdu, and Assamese. First-time visitors choose a language, then a short tour by Mitthu the parrot shows them around. The interface text, spoken replies, and sample phrases follow the chosen language. The translations are machine drafts that still need review by native speakers.
+Dawai Saathi supports 14 language options: English, Hinglish, Hindi, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Punjabi, Odia, Urdu, and Assamese. First-time visitors choose a language before the Mitthu tour. The interface, spoken replies, and sample phrases follow that choice. The translations are machine drafts pending native-speaker review.
 
-The app works without an API key. It uses the browser's speech recognition and picks the best available Indian female voice. Chrome and Edge give the best results, and Edge includes natural Indian voices such as Swara and Neerja.
+The app starts without an API key and uses the speech recognition and voices available in your browser.
 
 For natural Indian voices and automatic language detection while listening, add a free [Sarvam AI](https://dashboard.sarvam.ai) key:
 
@@ -42,8 +67,7 @@ npm run dev
 
 The key stays on the server. The browser calls `/api/tts`, `/api/stt`, and `/api/translate`. The Vite dev server serves these routes locally, and `api/*.js` provides them as Vercel functions in production, where you set `SARVAM_API_KEY` as an environment variable. Without a key, `/api/health` reports `sarvam: false` and the app uses browser speech.
 
-Safety: replies come only from the saved prescription. Missed-dose, symptom, and dose-change questions go to a doctor or pharmacist. Machine-translated input can answer questions, but it cannot record a dose directly. It shows the **Confirm taken** step instead.
-
+Prescription answers use only saved details. The app routes missed-dose, symptom, and dose-change questions to a doctor or pharmacist. If machine-translated input sounds like a dose report, the app asks for explicit confirmation before recording it.
 
 ## Contact and ordering (India)
 
@@ -58,8 +82,6 @@ Every action opens the person's own phone, WhatsApp, or a pharmacy site. The app
 | Emergency | 112 (national emergency) and 108 (ambulance) |
 
 You can ask for these by voice too, for example "Riya ko call karo", "doctor ko phone lagao", or "dawai order karo". The soundbox replies and shows the matching buttons. Symptom questions always show the doctor, eSanjeevani, and 112 options.
-
-No API key is needed for any of this. Automated calls (for example through Exotel) and the WhatsApp Business API need paid business accounts, so they are left for later.
 
 ## MCP server
 

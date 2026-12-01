@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 290" role="img" aria-labelledby="title description">
+  <title id="title">Dawai Saathi</title>
+  <desc id="description">Mitthu the green parakeet hovers beside a tabletop medicine soundbox as it sends out voice waves.</desc>
+  <style>
+    .voice { animation: voice 2.2s ease-out 2 both; }
+    .voice:nth-child(2) { animation-delay: .3s; }
+    .voice:nth-child(3) { animation-delay: .6s; }
+    .mitthu { animation: hover 2.5s ease-in-out 2; }
+    @keyframes voice {
+      0%, 100% { opacity: .62; }
+      45% { opacity: 1; }
+    }
+    @keyframes hover { 50% { transform: translateY(-9px); } }
+    @media (prefers-reduced-motion: reduce) {
+      .voice, .mitthu { animation: none; }
+    }
+  </style>
+
+  <rect x="1" y="1" width="998" height="288" rx="32" fill="#fff8ee" stroke="#edd9c3" stroke-width="2"/>
+  <path d="M641 34c51-14 95 8 143 12 65 6 113-15 164 15v151c-56 49-139 24-207 27-56 2-90-2-121-27-43-36-39-153 21-178Z" fill="#e1f1e7"/>
+  <path d="M620 221c87 36 227 37 324-10" fill="none" stroke="#a9cfbb" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 8"/>
+
+  <text x="64" y="110" fill="#173a35" font-family="system-ui, sans-serif" font-size="57" font-weight="800" letter-spacing="-2">Dawai Saathi</text>
+  <text x="66" y="156" fill="#426056" font-family="system-ui, sans-serif" font-size="27" font-weight="600">Daily medicine, in your own language.</text>
+  <path d="M66 198h24l8-10 11 22 10-15h35" fill="none" stroke="#187766" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <g transform="translate(620 106)">
+    <ellipse cx="103" cy="126" rx="109" ry="12" fill="#b9d9c8"/>
+    <rect x="3" y="14" width="204" height="104" rx="23" fill="#1a5149"/>
+    <rect x="2" y="5" width="197" height="100" rx="21" fill="#fffdf8" stroke="#28665c" stroke-width="3"/>
+    <rect x="18" y="23" width="102" height="64" rx="13" fill="#ecddc6"/>
+    <g fill="#81775f">
+      <circle cx="39" cy="40" r="2.8"/><circle cx="54" cy="40" r="2.8"/><circle cx="69" cy="40" r="2.8"/><circle cx="84" cy="40" r="2.8"/><circle cx="99" cy="40" r="2.8"/>
+      <circle cx="39" cy="55" r="2.8"/><circle cx="54" cy="55" r="2.8"/><circle cx="69" cy="55" r="2.8"/><circle cx="84" cy="55" r="2.8"/><circle cx="99" cy="55" r="2.8"/>
+      <circle cx="39" cy="70" r="2.8"/><circle cx="54" cy="70" r="2.8"/><circle cx="69" cy="70" r="2.8"/><circle cx="84" cy="70" r="2.8"/><circle cx="99" cy="70" r="2.8"/>
+    </g>
+    <circle cx="157" cy="55" r="23" fill="#153d38"/>
+    <circle cx="157" cy="55" r="17" fill="none" stroke="#75d6b4" stroke-width="2"/>
+    <path d="M153 52a4 4 0 0 1 8 0v3a4 4 0 0 1-8 0zM150 55a7 7 0 0 0 14 0M157 62v4" fill="none" stroke="#fafff9" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+
+  <g transform="translate(565 137)" fill="none" stroke="#258876" stroke-width="3" stroke-linecap="round">
+    <path class="voice" d="M24 8a13 13 0 0 0 0 20"/>
+    <path class="voice" d="M14 2a22 22 0 0 0 0 32"/>
+    <path class="voice" d="M4-4a31 31 0 0 0 0 44"/>
+  </g>
+
+  <g transform="translate(825 43)">
+    <g class="mitthu">
+      <path d="M44 112c-9 18-25 31-44 42 15-3 34-13 52-31z" fill="#16745f"/>
+      <path d="M52 117c-7 18-16 29-32 44 15-7 30-18 41-35z" fill="#299a7e"/>
+      <ellipse cx="63" cy="92" rx="29" ry="36" fill="#3fba72" transform="rotate(-13 63 92)"/>
+      <ellipse cx="72" cy="101" rx="16" ry="22" fill="#a5df91"/>
+      <path d="M43 75c-19 7-23 30-9 43 14-2 27-14 29-30-4-11-11-14-20-13z" fill="#268e62"/>
+      <path d="M43 88c2 6 7 12 13 15M37 98c2 6 6 10 12 13" fill="none" stroke="#146b51" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="76" cy="52" r="27" fill="#59c77c"/>
+      <path d="M54 66c12 9 29 9 42-2" fill="none" stroke="#253833" stroke-width="4" stroke-linecap="round"/>
+      <path d="M56 71c12 9 25 8 37-2" fill="none" stroke="#ed95a5" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="86" cy="46" r="9" fill="#fffdf7"/>
+      <circle cx="88" cy="46" r="5" fill="#233634"/>
+      <circle cx="89" cy="44" r="1.7" fill="#fff"/>
+      <path d="M99 46c14-3 21 5 17 17-4-6-9-8-16-7z" fill="#dc5757"/>
+      <path d="M100 55c8-1 12 2 14 7-7 1-11 0-14-7z" fill="#a7414d"/>
+      <path d="M61 123v8m-4 1h8m8-9v8m-4 1h8" fill="none" stroke="#987766" stroke-width="3" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>
