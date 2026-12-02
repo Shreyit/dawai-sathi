@@ -5,6 +5,7 @@ This wiki is the shared project memory. Open the page that answers your question
 | Page | Owns |
 | --- | --- |
 | [Product](product.md) | Users, problem, experience, prototype scope, and longer-term product |
+| [Design system](design-system.md) | Interface tokens, component rules, accessibility, and QA |
 | [Architecture](architecture.md) | Browser components, state transitions, data, and side effects |
 | [Voice](voice.md) | Intent matching, language behavior, phrases, and retry handling |
 | [Safety](safety.md) | Prescription boundaries, confirmation, escalation, and privacy |

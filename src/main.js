@@ -73,25 +73,39 @@ function linksFor(kind, { medId, target } = {}) {
   switch (kind) {
     case 'call': return target === 'chemist' ? [call('chemist'), chat('chemist', 'refill')] : [call(target), chat(target, 'family')]
     case 'refill': return [chat('chemist', 'refill'), { label: tr('connect.order'), action: 'order', icon: 'cart', tone: 'pharmacy' }]
-    case 'order': return med ? pharmacyLinks(med.generic ?? med.name).map(link => ({ label: link.name, href: link.url, badge: PHARMACY_BADGES[link.id], tone: 'pharmacy' })) : []
-    case 'clinical': return [call('doctor'), { label: tr('connect.esanjeevani'), href: ESANJEEVANI, icon: 'doctor', tone: 'doctor' }, { label: tr('connect.emergency'), href: `tel:${EMERGENCY}`, icon: 'siren', tone: 'danger' }]
+    case 'order': return med ? pharmacyLinks(med.generic ?? med.name).map(link => ({ label: link.name, href: link.url, brand: link.id, icon: 'bag', tone: 'pharmacy' })) : []
+    case 'clinical': return [call('doctor'), { label: tr('connect.esanjeevani'), href: ESANJEEVANI, brand: 'esanjeevani', icon: 'doctor', tone: 'doctor' }, { label: tr('connect.emergency'), href: `tel:${EMERGENCY}`, brand: EMERGENCY, icon: 'siren', tone: 'danger' }]
     default: return []
   }
 }
 
-// Monogram badges in each pharmacy's own colour (not their logos).
-const PHARMACY_BADGES = {
-  '1mg': { text: '1mg', color: '#ff6f61' },
-  pharmeasy: { text: 'PE', color: '#10847e' },
-  apollo: { text: 'A', color: '#f08c00' },
-  netmeds: { text: 'N', color: '#00a0a0' },
+// App Store artwork supplied by the providers, plus the health ministries' service artwork.
+const brandArtwork = {
+  '1mg': 'https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/fc/fc/f6/fcfcf6c3-0b2f-3b2a-ab4f-4a22818e5cbb/Placeholder.mill/1200x630wa.jpg',
+  pharmeasy: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/63/ed/99/63ed9974-6c74-3ed5-99d4-bb3d2b79c924/AppIcon-0-0-1x_U007emarketing-0-5-0-85-220.png/1200x630wa.png',
+  apollo: 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/6f/00/09/6f000967-0728-b40e-b383-77e8e05fc21d/AppIcon-0-0-1x_U007emarketing-0-6-0-85-220.png/1200x630wa.png',
+  netmeds: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/24/3e/92/243e9297-f2db-2e87-9813-e7f1b588fa2f/AppIcon-0-0-1x_U007ephone-0-11-0-85-220.png/1200x630wa.png',
+  '112': 'https://is1-ssl.mzstatic.com/image/thumb/Purple116/v4/7b/3f/de/7b3fdebf-2cf9-8f9a-3346-c6c20e5d3c9d/AppIcon-0-0-1x_U007emarketing-0-5-0-0-85-220.jpeg/1200x630wa.png',
+  '108': 'https://sickle.nhm.gov.in/assests/images/nhmmp_logo.png',
+  esanjeevani: 'https://mohfw.gov.in/sites/default/files/esanjeevani.png',
 }
+
+function serviceIcon(name, brand) {
+  const artwork = brandArtwork[brand]
+  if (!artwork) return icon(name)
+  const format = brand === 'esanjeevani' || brand === '108' ? '' : ' app-artwork'
+  return `<span class="service-logo${format}" aria-hidden="true">${icon(name)}<img src="${artwork}" alt="" width="32" height="32" decoding="async" referrerpolicy="no-referrer"></span>`
+}
+
+document.addEventListener('load', event => {
+  if (event.target.matches?.('.service-logo img')) event.target.parentElement.classList.add('has-artwork')
+}, true)
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
 
 function linkMarkup(links) {
   return links.map((link, index) => link.href
-    ? `<a class="action-link ${link.tone ?? ''}" href="${escapeHtml(link.href)}" ${link.href.startsWith('http') ? 'target="_blank" rel="noopener"' : ''}>${link.badge ? `<span class="brand-dot" style="--tone:${link.badge.color}">${link.badge.text}</span>` : icon(link.icon)}<span>${escapeHtml(link.label)}</span></a>`
+    ? `<a class="action-link ${link.tone ?? ''}" href="${escapeHtml(link.href)}" ${link.href.startsWith('http') ? 'target="_blank" rel="noopener"' : ''}>${serviceIcon(link.icon, link.brand)}<span>${escapeHtml(link.label)}</span></a>`
     : `<button type="button" class="action-link ${link.tone ?? ''}" data-link-action="${link.action}" data-index="${index}">${icon(link.icon)}<span>${escapeHtml(link.label)}</span></button>`).join('')
 }
 
@@ -536,7 +550,7 @@ function applyI18n() {
     link.href = `https://fonts.googleapis.com/css2?family=${family.replaceAll(' ', '+')}:wght@400;600;700&display=swap`
     document.head.append(link)
   }
-  document.documentElement.style.setProperty('--font', `"Plus Jakarta Sans", ${family ? `"${family}", ` : ''}"Mukta", "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif`)
+  document.documentElement.style.setProperty('--font', `"Geist", ${family ? `"${family}", ` : ''}"Mukta", "Noto Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`)
 }
 
 function renderVoiceInfo() {
@@ -583,14 +597,14 @@ function setLanguage(code, message = 'Voice preference saved') {
 function openConnect(focus = 'family') {
   const order = state.meds.map(med => `<div class="order-row"><strong>${med.generic ?? med.name}</strong><div class="action-links">${linkMarkup(linksFor('order', { medId: med.id }))}</div></div>`).join('')
   const sectionIcons = { family: 'family', doctor: 'doctor', chemist: 'whatsapp', order: 'cart', emergency: 'siren' }
-  const heading = (id, title) => `<h3><span class="section-icon">${icon(sectionIcons[id])}</span>${title}</h3>`
+  const heading = (id, title) => `<h3><span class="section-icon">${serviceIcon(sectionIcons[id], id === 'emergency' ? EMERGENCY : undefined)}</span>${title}</h3>`
   const section = (id, title, links, extra = '') => `<section class="connect-section" data-section="${id}">${heading(id, title)}${extra}<div class="action-links">${linkMarkup(links)}</div></section>`
   $('#connect-body').innerHTML = [
     section('family', `${tr('contacts.family')} · ${escapeHtml(contact('family').name)}`, linksFor('call', { target: 'family' })),
-    section('doctor', tr('connect.doctor'), [...linksFor('call', { target: 'doctor' }).slice(0, 1), { label: tr('connect.esanjeevani'), href: ESANJEEVANI, icon: 'doctor', tone: 'doctor' }]),
+    section('doctor', tr('connect.doctor'), [...linksFor('call', { target: 'doctor' }).slice(0, 1), { label: tr('connect.esanjeevani'), href: ESANJEEVANI, brand: 'esanjeevani', icon: 'doctor', tone: 'doctor' }]),
     section('chemist', `${tr('contacts.chemist')} · ${escapeHtml(contact('chemist').name)}`, linksFor('call', { target: 'chemist' })),
     `<section class="connect-section" data-section="order">${heading('order', tr('connect.order'))}<p class="microcopy">${tr('connect.order.hint')}</p>${order}</section>`,
-    section('emergency', tr('connect.emergency'), [{ label: tr('connect.emergency'), href: `tel:${EMERGENCY}`, icon: 'siren', tone: 'danger' }, { label: tr('connect.ambulance'), href: `tel:${AMBULANCE}`, icon: 'ambulance', tone: 'danger' }]),
+    section('emergency', tr('connect.emergency'), [{ label: tr('connect.emergency'), href: `tel:${EMERGENCY}`, brand: EMERGENCY, icon: 'siren', tone: 'danger' }, { label: tr('connect.ambulance'), href: `tel:${AMBULANCE}`, brand: AMBULANCE, icon: 'ambulance', tone: 'danger' }]),
   ].join('')
   const dialog = $('#connect-dialog')
   if (!dialog.open) dialog.showModal()
@@ -892,6 +906,8 @@ function bindUI() {
       const name = String(fields.get(`${who}-name`) ?? '').trim().slice(0, 40)
       const raw = String(fields.get(`${who}-phone`) ?? '').trim()
       const phone = raw ? indianMobile(raw) : ''
+      $(`#contacts-form [name="${who}-phone"]`).setAttribute('aria-invalid', String(phone === null))
+      $(`#contacts-form [name="${who}-name"]`).setAttribute('aria-invalid', String(!name))
       if (!name || phone === null) {
         $('#contacts-error').textContent = tr('contacts.invalid')
         $(`#contacts-form [name="${who}-${name ? 'phone' : 'name'}"]`).focus()

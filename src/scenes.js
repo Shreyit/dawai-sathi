@@ -3,28 +3,28 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const palette = {
-  IDLE: 0x5eead4,
-  REMINDING: 0xfbbf24,
-  LISTENING: 0xff8a3d,
-  PROCESSING: 0xfde68a,
-  SPEAKING: 0xfbbf24,
-  LOGGED: 0x4ade80,
-  RETRY_NOISE: 0xfb7185,
+  IDLE: 0xb9f0e2,
+  REMINDING: 0xffd27a,
+  LISTENING: 0xff8fbd,
+  PROCESSING: 0xfff1a8,
+  SPEAKING: 0xffd27a,
+  LOGGED: 0x8ef0b4,
+  RETRY_NOISE: 0xffa3a3,
 }
 const finish = (color, roughness = 0.5) => new THREE.MeshStandardMaterial({ color, roughness })
 const box = (width, height, depth, radius, material) => new THREE.Mesh(new RoundedBoxGeometry(width, height, depth, 4, radius), material)
 
 function soundbox() {
   const group = new THREE.Group()
-  const body = box(3.05, 1.64, 0.72, 0.3, finish(0x134e4a, 0.45))
-  const face = box(2.89, 1.47, 0.16, 0.24, finish(0xfdf6ec, 0.7))
+  const body = box(3.05, 1.64, 0.72, 0.3, finish(0x2a1d63, 0.45))
+  const face = box(2.89, 1.47, 0.16, 0.24, finish(0xfbf8f2, 0.7))
   face.position.z = 0.35
   group.add(body, face)
 
-  const grille = box(1.35, 1.05, 0.06, 0.16, finish(0xf1e4cf, 0.85))
+  const grille = box(1.35, 1.05, 0.06, 0.16, finish(0xefe9f6, 0.85))
   grille.position.set(-0.59, 0, 0.45)
   group.add(grille)
-  const dots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.026, 12), finish(0x9a7b55), 63)
+  const dots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.026, 12), finish(0x8f7fb8), 63)
   const matrix = new THREE.Matrix4()
   for (let index = 0; index < dots.count; index += 1) {
     matrix.makeTranslation(-1.09 + (index % 9) * 0.123, -0.36 + Math.floor(index / 9) * 0.12, 0.482)
@@ -32,7 +32,7 @@ function soundbox() {
   }
   group.add(dots)
 
-  const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.45, 0.16, 48), finish(0x0f2f2d, 0.35))
+  const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.45, 0.16, 48), finish(0x21174f, 0.35))
   dial.rotation.x = Math.PI / 2
   dial.position.set(0.78, 0, 0.46)
   group.add(dial)
@@ -44,7 +44,7 @@ function soundbox() {
   core.position.set(0.78, 0, 0.553)
   group.add(core)
 
-  const base = box(1.8, 0.12, 0.42, 0.05, finish(0x0f3b38))
+  const base = box(1.8, 0.12, 0.42, 0.05, finish(0x21174f))
   base.position.y = -0.82
   group.add(base)
 
@@ -80,10 +80,10 @@ function mountScene(id, cameraSize) {
   node.append(renderer.domElement)
   node.parentElement.classList.add('has-scene')
 
-  scene.add(new THREE.HemisphereLight(0xfffaf0, 0x2f5f5c, 2.3))
+  scene.add(new THREE.HemisphereLight(0xfbf8ff, 0x3d2a8a, 2.3))
   const key = new THREE.DirectionalLight(0xffffff, 2.2)
   key.position.set(-2, 5, 6)
-  const rim = new THREE.DirectionalLight(0xffd9a8, 1.2)
+  const rim = new THREE.DirectionalLight(0xffc6dd, 1.1)
   rim.position.set(5, 1, -3)
   scene.add(key, rim)
   const { group, glow, core, rings, dial } = soundbox()
