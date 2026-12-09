@@ -102,3 +102,5 @@ Added the owner's four bots as GitHub Actions, plus a `ci` workflow for the offl
 Every bot enforces the no-co-author rule: sentinel blocks such PRs, ghost-protocol refuses to release them, and spider-noir runs with attribution turned off. Verified locally: sentinel rules on clean history (pass with a test warning) and on a commit with a co-author line, an env file and a fake key (four blockers, exit 1). Release notes were also generated from the current history. The workflows themselves aren't verified until they run on GitHub.
 
 The owner decided not to connect a Claude account, so spider-noir and the Claude review job in gotham-sentinel were removed. gotham-sentinel keeps its rule checks; nights-watch, ghost-protocol and `ci` need no AI.
+
+First live nightly run on GitHub: 38 of 39 checks passed, including all safety checks. OpenAI, the backup listener, transcribed a Tamil sentence at 40% of words; Sarvam, the primary listener, got 100%, and the same OpenAI check passed locally. Backup-listener checks now warn instead of failing; the primary listener still fails the run. nights-watch opened an issue for the failure as designed.

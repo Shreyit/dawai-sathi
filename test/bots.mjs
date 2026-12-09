@@ -95,7 +95,8 @@ const bots = {
       // The app sends the chosen language as a hint; auto-detect is only used for English and Hinglish,
       // so a wrong auto-detection is reported as a warning rather than a failure.
       const modes = [
-        ...listeners.map(listener => ({ listener, hint: sentence.language, label: `${listener} hears ${sentence.language}` })),
+        // The primary listener must pass; the backup's quality varies run to run, so it only warns.
+        ...listeners.map((listener, index) => ({ listener, hint: sentence.language, label: `${listener} hears ${sentence.language}`, warn: index > 0 })),
         ...(caps.sarvam ? [{ listener: 'sarvam', hint: 'unknown', label: `sarvam auto-detects ${sentence.language}`, warn: true }] : []),
       ]
       for (const mode of modes) {
