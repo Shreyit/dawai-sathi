@@ -546,7 +546,7 @@ const nativePatterns = {
 
 const aliases = {
   sugar: /\b(?:sugar|shugar|diabetes|madhumeh|safed goli|met\s*form(?:in|ine|en|een))\b|शुगर|मधुमेह|चीनी की|मेटफ[ॉोा]र्मिन|মেটফর্মিন|সুগার|সুকাৰ|ছুগাৰ|শর্করা|শৰ্কৰা|மெட்ஃபார்மின்|மெட்பார்மின்|சர்க்கரை|మెట్\s*ఫార్మిన్|షుగర్|చక్కెర|ಮೆಟ್\s*ಫಾರ್ಮಿನ್|ಸಕ್ಕರೆ|മെറ്റ്\s*ഫോർമിൻ|മെറ്റ്\s*ഫോമിൻ|ഷുഗർ|പഞ്ചസാര|મેટફોર્મિન|શુગર|ਮੈਟਫਾਰਮਿਨ|ਮੈਟਫੋਰਮਿਨ|ਸ਼ੂਗਰ|ମେଟଫର୍ମିନ|ସୁଗାର|ଶର୍କରା|میٹفارمن|میٹفورمن|شوگر/u,
-  bp: /\b(?:bp|b p|pressure|hypertension|raktachap|gulabi goli|am\s*lo\s*dip(?:in|ine|een))\b|बीपी|ब्लड प्रेशर|रक्तदाब|एम्?लोडिपिन|अम्?लोडिपिन|অ্যামলোডিপিন|এমলোডিপিন|রক্তচাপ|ৰক্তচাপ|அம்லோடிபின்|இரத்த அழுத்த|அழுத்த மாத்திரை|అమ్లోడిపిన్|రక్తపోటు|ಅಮ್ಲೋಡಿಪಿನ್|ರಕ್ತದೊತ್ತಡ|അംലോഡിപിൻ|അമ്ലോഡിപിൻ|രക്തസമ്മർദ|એમ્લોડિપિન|એમલોડિપિન|બ્લડ પ્રેશર|ਐਮਲੋਡੀਪਿਨ|ਐਮਲੋਡੀਪੀਨ|ਬਲੱਡ ਪ੍ਰੈਸ਼ਰ|ଆମ୍ଲୋଡିପିନ|ଏମ୍ଲୋଡିପିନ|ରକ୍ତଚାପ|ایملوڈیپین|ایملوڈپین|بلڈ پریشر/u,
+  bp: /\b(?:bp|b p|pressure|hypertension|raktachap|gulabi goli|am\s*lo\s*dip(?:in|ine|een))\b|बीपी|பிபி|బీపీ|ಬಿಪಿ|ബിപി|બીપી|ਬੀਪੀ|ବିପି|বিপি|بی پی|ब्लड प्रेशर|रक्तदाब|एम्?लोडिपिन|अम्?लोडिपिन|অ্যামলোডিপিন|এমলোডিপিন|রক্তচাপ|ৰক্তচাপ|அம்லோடிபின்|இரத்த அழுத்த|அழுத்த மாத்திரை|అమ్లోడిపిన్|రక్తపోటు|ಅಮ್ಲೋಡಿಪಿನ್|ರಕ್ತದೊತ್ತಡ|അംലോഡിപിൻ|അമ്ലോഡിപിൻ|രക്തസമ്മർദ|એમ્લોડિપિન|એમલોડિપિન|બ્લડ પ્રેશર|ਐਮਲੋਡੀਪਿਨ|ਐਮਲੋਡੀਪੀਨ|ਬਲੱਡ ਪ੍ਰੈਸ਼ਰ|ଆମ୍ଲୋଡିପିନ|ଏମ୍ଲୋଡିପିନ|ରକ୍ତଚାପ|ایملوڈیپین|ایملوڈپین|بلڈ پریشر/u,
   night: /\b(?:cholesterol|night tablet|raat ki|ator\s*va\s*stat(?:in|ine|een))\b|कोलेस्ट्रॉल|रात की|एटोरवास्टेटिन|एटर्वास्टैटिन|अटोरवास्टेटिन|অ্যাটোরভাস্ট্যাটিন|এটোৰভাষ্টেটিন|কোলেস্টেরল|কলেষ্টেৰল|அட்டோர்வாஸ்டாட்டின்|அடோர்வாஸ்டாடின்|கொலஸ்ட்ரால்|అటోర్వాస్టాటిన్|కొలెస్ట్రాల్|ಅಟೋರ್ವಾಸ್ಟಾಟಿನ್|ಕೊಲೆಸ್ಟ್ರಾಲ್|അറ്റോർവാസ്റ്റാറ്റിൻ|കൊളസ്.?ട്രോൾ|એટોર્વાસ્ટેટિન|કોલેસ્ટેરોલ|ਐਟੋਰਵਾਸਟੇਟਿਨ|ਕੋਲੇਸਟ੍ਰੋਲ|ଆଟୋରଭାଷ୍ଟାଟିନ|ଏଟୋରଭାଷ୍ଟାଟିନ|କୋଲେଷ୍ଟେରଲ|ایٹورواسٹیٹن|اٹورواسٹیٹن|کولیسٹرول/u,
 }
 
@@ -916,7 +916,7 @@ export function freshState() {
     doses: {},
     events: [],
     tickets: [],
-    prefs: { language: 'mix', audio: true, text: false },
+    prefs: { language: 'mix', audio: true, text: false, slow: false },
   }
 }
 
@@ -952,6 +952,7 @@ export function loadState(storage) {
         language: Object.hasOwn(LANGUAGES, saved.prefs?.language) ? saved.prefs.language : initial.prefs.language,
         audio: typeof saved.prefs?.audio === 'boolean' ? saved.prefs.audio : initial.prefs.audio,
         text: saved.prefs?.text === true,
+        slow: saved.prefs?.slow === true,
       },
       doses: saved.doses && typeof saved.doses === 'object' ? saved.doses : {},
       events: Array.isArray(saved.events) ? saved.events.filter(item => item && ['taken', 'skipped'].includes(item.kind) && SAMPLE.some(med => med.id === item.medId) && Number.isFinite(item.at)).slice(0, 100) : [],

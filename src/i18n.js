@@ -525,10 +525,34 @@ function makeCatalog(language, row) {
   return Object.fromEntries(keys.map((key, index) => [key, values[index]]))
 }
 
-export const UI = {
+// Strings added after the row catalogs, keyed the same way and with the same review status.
+const addedKeys = ['settings.slow', 'settings.slow.hint', 'settings.provider.understand']
+const added = {
+  en: ['Speak more slowly', 'Saathi speaks reminders and answers at a gentler pace', 'Questions in your own words are understood with OpenAI; answers still come only from your saved prescription.'],
+  mix: ['Dheere boliye', 'Saathi reminders aur jawab aaram se bolegi', 'Apne shabdon ke sawal OpenAI se samjhe jaate hain; jawab sirf saved prescription se aate hain.'],
+  hi: ['धीरे बोलें', 'साथी रिमाइंडर और जवाब आराम से बोलेगी', 'आपके अपने शब्दों के सवाल OpenAI से समझे जाते हैं; जवाब सिर्फ़ सहेजे गए पर्चे से आते हैं।'],
+  mr: ['हळू बोला', 'साथी आठवणी आणि उत्तरे सावकाश सांगेल', 'तुमच्या शब्दांतील प्रश्न OpenAI समजून घेते; उत्तरे फक्त जतन केलेल्या प्रिस्क्रिप्शनमधून येतात.'],
+  bn: ['ধীরে বলুন', 'সাথী রিমাইন্ডার আর উত্তর ধীরে বলবে', 'আপনার নিজের ভাষার প্রশ্ন OpenAI দিয়ে বোঝা হয়; উত্তর শুধু সংরক্ষিত প্রেসক্রিপশন থেকে আসে।'],
+  ta: ['மெதுவாகப் பேசவும்', 'சாத்தி நினைவூட்டல்களையும் பதில்களையும் மெதுவாகச் சொல்லும்', 'உங்கள் சொந்த வார்த்தைகளில் கேட்கும் கேள்விகள் OpenAI மூலம் புரிந்துகொள்ளப்படும்; பதில்கள் சேமித்த மருந்துச்சீட்டிலிருந்து மட்டுமே வரும்.'],
+  te: ['నెమ్మదిగా మాట్లాడు', 'సాథీ రిమైండర్లు, సమాధానాలు నెమ్మదిగా చెబుతుంది', 'మీ సొంత మాటల్లో అడిగే ప్రశ్నలను OpenAI అర్థం చేసుకుంటుంది; సమాధానాలు సేవ్ చేసిన ప్రిస్క్రిప్షన్ నుంచే వస్తాయి.'],
+  kn: ['ನಿಧಾನವಾಗಿ ಮಾತನಾಡಿ', 'ಸಾಥಿ ಜ್ಞಾಪನೆಗಳು ಮತ್ತು ಉತ್ತರಗಳನ್ನು ನಿಧಾನವಾಗಿ ಹೇಳುತ್ತದೆ', 'ನಿಮ್ಮ ಸ್ವಂತ ಮಾತಿನ ಪ್ರಶ್ನೆಗಳನ್ನು OpenAI ಅರ್ಥಮಾಡಿಕೊಳ್ಳುತ್ತದೆ; ಉತ್ತರಗಳು ಉಳಿಸಿದ ಪ್ರಿಸ್ಕ್ರಿಪ್ಷನ್\u200cನಿಂದ ಮಾತ್ರ ಬರುತ್ತವೆ.'],
+  ml: ['പതുക്കെ സംസാരിക്കുക', 'സാഥി ഓർമ്മപ്പെടുത്തലുകളും മറുപടികളും പതുക്കെ പറയും', 'നിങ്ങളുടെ സ്വന്തം വാക്കുകളിലെ ചോദ്യങ്ങൾ OpenAI മനസ്സിലാക്കുന്നു; മറുപടികൾ സേവ് ചെയ്ത കുറിപ്പടിയിൽ നിന്ന് മാത്രം.'],
+  gu: ['ધીમેથી બોલો', 'સાથી રિમાઇન્ડર અને જવાબ ધીમેથી કહેશે', 'તમારા પોતાના શબ્દોના પ્રશ્નો OpenAI સમજે છે; જવાબ ફક્ત સાચવેલા પ્રિસ્ક્રિપ્શનમાંથી આવે છે.'],
+  pa: ['ਹੌਲੀ ਬੋਲੋ', 'ਸਾਥੀ ਯਾਦ-ਦਹਾਨੀਆਂ ਅਤੇ ਜਵਾਬ ਹੌਲੀ ਬੋਲੇਗੀ', 'ਤੁਹਾਡੇ ਆਪਣੇ ਸ਼ਬਦਾਂ ਦੇ ਸਵਾਲ OpenAI ਸਮਝਦਾ ਹੈ; ਜਵਾਬ ਸਿਰਫ਼ ਸੰਭਾਲੀ ਪਰਚੀ ਤੋਂ ਆਉਂਦੇ ਹਨ।'],
+  or: ['ଧୀରେ କୁହ', 'ସାଥୀ ସ୍ମାରକ ଓ ଉତ୍ତର ଧୀରେ କହିବ', 'ଆପଣଙ୍କ ନିଜ ଶବ୍ଦର ପ୍ରଶ୍ନ OpenAI ବୁଝେ; ଉତ୍ତର କେବଳ ସଞ୍ଚିତ ପ୍ରେସକ୍ରିପସନରୁ ଆସେ।'],
+  ur: ['آہستہ بولیں', 'ساتھی یاد دہانیاں اور جواب آرام سے بولے گی', 'آپ کے اپنے الفاظ کے سوال OpenAI سمجھتا ہے؛ جواب صرف محفوظ نسخے سے آتے ہیں۔'],
+  as: ['লাহে লাহে কওক', 'সাথীয়ে সোঁৱৰণী আৰু উত্তৰ লাহে লাহে ক’ব', 'আপোনাৰ নিজৰ ভাষাৰ প্ৰশ্ন OpenAI-এ বুজি পায়; উত্তৰ কেৱল সাঁচি থোৱা চিকিৎসাপত্ৰৰ পৰা আহে।'],
+}
+
+const base = {
   en: english,
   ...Object.fromEntries(Object.entries(rows).map(([language, row]) => [language, makeCatalog(language, row)])),
 }
+
+export const UI = Object.fromEntries(Object.entries(base).map(([language, catalog]) => [
+  language,
+  { ...catalog, ...Object.fromEntries(addedKeys.map((key, index) => [key, added[language]?.[index] ?? added.en[index]])) },
+]))
 
 export function t(lang, key, vars = {}) {
   const localized = Object.hasOwn(UI, lang) ? UI[lang] : UI.en

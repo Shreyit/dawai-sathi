@@ -533,11 +533,64 @@ check('Ask Saathi microphone answers a spoken question using the saved prescript
 check('Speech API reports browser fallback and rejects TTS without a key', async page => {
   const health = await page.request.get(new URL('/api/health', page.url()).href)
   assert.equal(health.status(), 200)
-  assert.deepEqual(await health.json(), { sarvam: false })
+  assert.deepEqual(await health.json(), { sarvam: false, openai: false, voice: null, listen: null, translate: false, understand: false })
   const tts = await page.request.post(new URL('/api/tts', page.url()).href, {
     data: { text: 'Test speech', language: 'en-IN' },
   })
   assert.equal(tts.status(), 501)
+})
+
+// The model answer arrives after a network round trip, after the welcome message.
+async function modelAnswer(page) {
+  await page.locator('#chat-log .chat-message:not(.from-user)').nth(1).waitFor()
+  return answer(page)
+}
+
+const understood = guess => ({
+  health: { sarvam: false, openai: true, voice: null, listen: null, translate: false, understand: true },
+  understand: { target: null, english: '', provider: 'openai', ...guess },
+})
+
+check('OpenAI understanding answers an unrecognised question from the saved schedule', async page => {
+  const initial = await storage(page)
+  await ask(page, 'Ennoda pressure gulige innum yeshtu ide')
+  await expectText((await modelAnswer(page)).locator('p'), /stock count for the Blood pressure tablet is 8 tablets/)
+  assert.deepEqual(await storage(page), initial)
+}, { api: understood({ intent: 'stock', medId: 'bp', english: 'How many BP tablets are left?' }) })
+
+check('OpenAI clinical guess hands off to a doctor without advice', async page => {
+  await ask(page, 'தலை சுற்றுது')
+  await expectText((await modelAnswer(page)).locator('p'), /ask your doctor or pharmacist/)
+  await expectText(answer(page), /Safety handoff/)
+}, { api: understood({ intent: 'clinical', medId: null, english: 'I feel dizzy' }) })
+
+check('OpenAI dose report opens Confirm taken instead of writing the dose', async page => {
+  await setEnglish(page)
+  await page.locator('#remind').click()
+  await say(page, 'மாத்திரை போட்டாச்சு')
+  await page.locator(fallback).waitFor({ state: 'visible' })
+  await expectPending(page)
+  const earliest = await browserTime(page)
+  await page.getByRole('button', { name: 'Confirm taken', exact: true }).click()
+  await expectSugarReported(page, 'button', earliest)
+}, { api: understood({ intent: 'taken', medId: 'sugar', english: 'I took the tablet' }) })
+
+check('OpenAI guess naming a medicine outside the schedule is not trusted', async page => {
+  const initial = await storage(page)
+  await ask(page, 'some unknown words')
+  await expectText((await modelAnswer(page)).locator('p'), /Which scheduled medicine do you mean/)
+  assert.deepEqual(await storage(page), initial)
+}, { api: understood({ intent: 'stock', medId: 'aspirin', english: 'How much aspirin is left?' }) })
+
+check('Slower speaking preference persists and slows browser speech', async page => {
+  await setEnglish(page)
+  await page.locator('#slow-voice').check()
+  assert.equal((await storage(page)).prefs.slow, true)
+  await page.waitForFunction(() => window.testSpeech.utterances.length > 0)
+  const rate = await page.evaluate(() => window.testSpeech.rates.at(-1))
+  assert.ok(Math.abs(rate - 0.736) < 0.01, `rate ${rate}`)
+  await page.reload()
+  assert.equal(await page.locator('#slow-voice').isChecked(), true)
 })
 
 check('Keyboard controls work with sound muted and large text enabled', async page => {
@@ -900,7 +953,7 @@ check('First-visit tour remains operable with reduced motion', async page => {
 async function runCheck(browser, url, { run, options }) {
   const {
     recognition = 'available', synthesis = true, viewport = desktop, firstVisitTour = false,
-    firstVisitWelcome = false, savedLanguage = 'en', reducedMotion = 'reduce',
+    firstVisitWelcome = false, savedLanguage = 'en', reducedMotion = 'reduce', api = {},
   } = options
   const context = await browser.newContext({ ...viewport, reducedMotion, timezoneId: 'Asia/Kolkata' })
   try {
@@ -919,6 +972,10 @@ async function runCheck(browser, url, { run, options }) {
     })
     // Use the page's local font fallbacks so geometry and console checks work offline.
     await context.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }))
+    // Stands in for provider-backed /api endpoints; the dev server itself runs without keys.
+    for (const [name, body] of Object.entries(api)) {
+      await context.route(`**/api/${name}*`, route => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) }))
+    }
     const page = await context.newPage()
     const errors = []
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
@@ -953,6 +1010,7 @@ async function main() {
     process.env.SARVAM_API_KEY = ''
     try {
       // Vite's speech middleware captures the environment when it is configured.
+      process.env.DAWAI_OFFLINE = '1'
       server = await createServer({
         root, cacheDir, logLevel: 'error',
         server: { host: '127.0.0.1', port: 0, strictPort: true, watch: null, fs: { allow: [root, cacheDir] } },
@@ -964,7 +1022,7 @@ async function main() {
     await server.listen()
     const { port } = server.httpServer.address()
     browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? defaultChrome, headless: true })
-    for (const scenario of checks) {
+    for (const scenario of checks.filter(item => !process.env.ONLY || item.name.includes(process.env.ONLY))) {
       try {
         await runCheck(browser, `http://127.0.0.1:${port}/`, scenario)
         console.log(`PASS ${scenario.name}`)

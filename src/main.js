@@ -4,7 +4,7 @@ import { AMBULANCE, EMERGENCY, ESANJEEVANI, indianMobile, pharmacyLinks, telLink
 import { t } from './i18n.js'
 import { icon } from './icons.js'
 import { LOGO, PARROT } from './art.js'
-import { Recognition, cloudListen, say, speechCapabilities, stopSpeaking, translateToEnglish, voiceName } from './voice.js'
+import { Recognition, cloudListen, say, speechCapabilities, stopSpeaking, translateToEnglish, understand, voiceName } from './voice.js'
 
 const $ = selector => document.querySelector(selector)
 const $$ = selector => [...document.querySelectorAll(selector)]
@@ -33,7 +33,7 @@ let fallbackDose
 let lastDebug
 let keyboardIndex = -1
 let toastTimer
-let caps = { sarvam: false }
+let caps = { sarvam: false, openai: false, voice: null, listen: null, translate: false, understand: false }
 
 const timeFormatter = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
 const clockFormatter = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kolkata' })
@@ -155,7 +155,7 @@ function speak(text, during, after) {
   }
   if (!state.prefs.audio) return done()
   playbackTimer = setTimeout(() => { stopSpeaking(); done() }, 20000)
-  say(text, langInfo()).then(done, done)
+  say(text, langInfo(), voiceOptions()).then(done, done)
 }
 
 function stopSession() {
@@ -179,7 +179,7 @@ function closeFallback() {
 
 function offerFallback() {
   const med = medFor(activeId)
-  if (!med || activeDay !== dayKey() || doseStatus(med.id) !== 'pending') return
+  if (!med || activeDay !== dayKey() || doseStatus(med.id) !== 'pending') return false
   clearTimeout(fallbackTimer)
   fallbackDose = { id: med.id, day: activeDay }
   const copy = reply('fallback', language(), med)
@@ -187,6 +187,7 @@ function offerFallback() {
   $('#confirm-fallback').hidden = false
   fallbackTimer = setTimeout(closeFallback, 25000)
   speak(copy, 'SPEAKING', () => paintBox('RETRY_NOISE'))
+  return true
 }
 
 function retry(kind = 'noise') {
@@ -235,8 +236,11 @@ function startListening({ explicit = false, onText, onFail, onStart }) {
   stopSession()
   closeFallback()
   const session = currentSession
-  if (caps.sarvam && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
-    const handle = cloudListen({ maxMs: 8000, onStart: () => { if (session === currentSession) { if (explicit) micEnabled = true; onStart() } } })
+  if (caps.listen && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
+    // Short phrases are often misdetected (Tamil heard as Kannada), so a chosen Indian language is
+    // passed as a hint. English and Hinglish keep auto-detection, where mixed speech is normal.
+    const hint = ['en', 'mix'].includes(language()) ? 'unknown' : langInfo().sarvam ?? 'unknown'
+    const handle = cloudListen({ maxMs: 8000, language: hint, onStart: () => { if (session === currentSession) { if (explicit) micEnabled = true; onStart() } } })
     cloudHandle = handle
     handle.result.then(({ transcript, language: detected }) => {
       if (session !== currentSession) return
@@ -363,18 +367,47 @@ function processInput(text, source, confidence) {
   renderDebug()
   paintBox('PROCESSING')
   if (result.intent === 'noise') return retry()
-  if (result.intent !== 'help' || !caps.sarvam || source === 'sample') return respond(result, source)
-  // Unrecognised phrase: translate to English and route again. Translated text never writes a dose
-  // directly; a recognised dose report opens the Confirm taken step instead.
+  if (result.intent !== 'help' || !hasSecondPass() || source === 'sample') return respond(result, source)
+  // A dose report from the second pass never writes a dose directly; it opens the Confirm taken step.
   const session = currentSession
-  translateToEnglish(text).then(english => {
+  secondPass(text, { activeId: active }).then(second => {
     if (session !== currentSession) return
-    const second = route(english, { source: 'text', activeId: active, noisy: false })
-    lastDebug = { ...lastDebug, translated: english, intent: `${second.intent} (translated)` }
+    lastDebug = { ...lastDebug, translated: second.translated, intent: `${second.intent} (${second.by})` }
     renderDebug()
-    if (['taken', 'skipped'].includes(second.intent)) return offerFallback()
+    if (['taken', 'skipped'].includes(second.intent)) return offerFallback() || respond({ ...second, intent: 'clarify' }, 'text')
     respond(second, 'text')
   }).catch(() => { if (session === currentSession) respond(result, source) })
+}
+
+const hasSecondPass = () => caps.understand || caps.translate
+const CONTACT_ROLES = ['family', 'doctor', 'chemist']
+
+// Checks a model guess the same way route() checks its own matches.
+function checkGuess(guess, active, readOnly) {
+  const base = { normalized: guess.english, source: 'text', mix: 'Model', medId: null, target: null }
+  const medId = state.meds.some(med => med.id === guess.medId) ? guess.medId : null
+  const { intent } = guess
+  if (intent === 'call') return CONTACT_ROLES.includes(guess.target) ? { ...base, intent, target: guess.target } : { ...base, intent: 'clarify' }
+  if (['clinical', 'schedule', 'source', 'help'].includes(intent) || (intent === 'purpose' && !medId)) return { ...base, intent }
+  const doseWrite = intent === 'taken' || intent === 'skipped'
+  if (doseWrite && medId && medId !== active) return { ...base, intent: 'clarify' }
+  if (!medId && !(doseWrite && active)) return { ...base, intent: 'clarify' }
+  if (readOnly && (doseWrite || intent === 'refill' || intent === 'snooze')) return { ...base, intent: 'readOnly' }
+  return { ...base, intent, medId: medId ?? active }
+}
+
+// Second pass for phrases the router did not recognise: OpenAI picks a router intent, or Sarvam
+// translates to English for the router. Replies are still written from the saved schedule.
+async function secondPass(text, { activeId: active, readOnly = false }) {
+  if (caps.understand) {
+    try {
+      const guess = await understand(text, state.meds)
+      return { ...checkGuess(guess, active, readOnly), translated: guess.english, by: 'OpenAI' }
+    } catch {}
+  }
+  if (!caps.translate) throw new Error('no second pass')
+  const english = await translateToEnglish(text)
+  return { ...route(english, { source: 'text', activeId: active, readOnly }), translated: english, by: 'translated' }
 }
 
 function renderDebug() {
@@ -479,10 +512,14 @@ function talking(on) {
   parrot?.setMood(on ? 'talk' : 'idle')
 }
 
+function voiceOptions() {
+  return { pace: state.prefs.slow ? 0.8 : 1 }
+}
+
 function speakAnswer(text, code) {
   if (!state.prefs.audio) return
   talking(true)
-  say(text, langInfo(code)).finally(() => talking(false))
+  say(text, langInfo(code), voiceOptions()).finally(() => talking(false))
 }
 
 function answer(text, intent, code, links = []) {
@@ -499,9 +536,9 @@ function ask(text) {
     const reply_ = outcome.intent === 'readOnly' ? t(code, 'ask.readonly') : replyText(outcome.intent, outcome, context, code)
     answer(reply_, outcome.intent, code, linksFor(outcome.intent, { medId: context?.id, target: outcome.target }))
   }
-  if (result.intent !== 'help' || !caps.sarvam) return finish(result)
-  translateToEnglish(text)
-    .then(english => finish(route(english, { activeId: activeDay === dayKey() ? activeId : null, readOnly: true })))
+  if (result.intent !== 'help' || !hasSecondPass()) return finish(result)
+  secondPass(text, { activeId: activeDay === dayKey() ? activeId : null, readOnly: true })
+    .then(finish)
     .catch(() => finish(result))
 }
 
@@ -555,9 +592,10 @@ function applyI18n() {
 
 function renderVoiceInfo() {
   const info = langInfo()
-  const cloud = caps.sarvam && Boolean(info.sarvam)
-  $('#voice-name').textContent = tr('settings.voice.label', { name: voiceName(info.speech, cloud) })
-  $('#speech-provider-note').textContent = tr(caps.sarvam ? 'settings.provider.cloud' : 'settings.provider.browser')
+  $('#voice-name').textContent = tr('settings.voice.label', { name: voiceName(info, caps) })
+  const notes = [tr(caps.voice || caps.listen ? 'settings.provider.cloud' : 'settings.provider.browser')]
+  if (caps.understand) notes.push(tr('settings.provider.understand'))
+  $('#speech-provider-note').textContent = notes.join(' ')
 }
 
 function renderPreferences() {
@@ -567,6 +605,7 @@ function renderPreferences() {
   audio.setAttribute('aria-pressed', state.prefs.audio)
   audio.setAttribute('aria-label', state.prefs.audio ? 'Sound on' : 'Sound off')
   $('#large-text').checked = state.prefs.text
+  $('#slow-voice').checked = state.prefs.slow
   document.documentElement.classList.toggle('large-text', state.prefs.text)
   applyI18n()
   paintBox(boxState)
@@ -690,7 +729,7 @@ function openTour() {
   return tourModule.then(({ startTour }) => startTour({
     audio: () => state.prefs.audio,
     text: (name, vars) => tr(name, vars),
-    say: text => say(text, langInfo()),
+    say: text => say(text, langInfo(), voiceOptions()),
     stop: stopSpeaking,
     onOpen: () => {
       stopSession()
@@ -877,6 +916,14 @@ function bindUI() {
     }
     renderPreferences()
     persist('Sound preference saved')
+  })
+  $('#slow-voice').addEventListener('change', event => {
+    state.prefs.slow = event.target.checked
+    renderPreferences()
+    persist('Speaking speed saved')
+    // Plays the next reminder so the person hears the new speed straight away.
+    const med = medFor(nextDoseId()) ?? state.meds[0]
+    if (state.prefs.audio && med) speakAnswer(reply('reminder', language(), med, state.meds), language())
   })
   $('#large-text').addEventListener('change', event => {
     state.prefs.text = event.target.checked

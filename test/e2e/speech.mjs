@@ -2,6 +2,7 @@
 export function installSpeechStubs({ recognition, synthesis }) {
   const speech = window.testSpeech = {
     utterances: [],
+    rates: [],
     recognizers: [],
     holdPlayback: false,
     pending: null,
@@ -17,6 +18,7 @@ export function installSpeechStubs({ recognition, synthesis }) {
       getVoices: () => [],
       speak(utterance) {
         speech.utterances.push({ text: utterance.text, lang: utterance.lang })
+        speech.rates.push(utterance.rate)
         speech.pending = utterance
         if (!speech.holdPlayback) queueMicrotask(() => {
           if (speech.pending === utterance) speech.finishPlayback()

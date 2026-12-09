@@ -1,17 +1,23 @@
-// Voice adapters. Cloud speech (Sarvam, through /api) when configured; browser speech otherwise.
+// Voice adapters. Cloud speech (Sarvam or OpenAI, through /api) when configured; browser speech otherwise.
 const synth = window.speechSynthesis
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition
 const femaleNames = /female|swara|neerja|aarohi|kalpana|heera|lekha|veena|shruti|ananya|kavya|sapna|pallavi|vani|tanvi|aditi|raveena|priya|zira|google/i
 const maleNames = /\b(?:male|madhur|prabhat|hemant|ravi|valluvar|mohan|arjun|kunal|rishi)\b/i
 
+const NONE = { sarvam: false, openai: false, voice: null, listen: null, translate: false, understand: false }
+const AUDIO_CACHE_SIZE = 40
+
 let capabilities
 let audio
 let playToken = 0
+// Reminders repeat the same sentences, so recent cloud audio is reused instead of fetched again.
+const audioCache = new Map()
 
 export function speechCapabilities() {
   capabilities ??= fetch('/api/health')
-    .then(response => response.ok ? response.json() : { sarvam: false })
-    .catch(() => ({ sarvam: false }))
+    .then(response => response.ok ? response.json() : NONE)
+    .then(result => ({ ...NONE, ...result }))
+    .catch(() => NONE)
   return capabilities
 }
 
@@ -34,9 +40,14 @@ export function pickVoice(lang) {
   return voices.sort((a, b) => voiceScore(b, lang) - voiceScore(a, lang))[0] ?? null
 }
 
-export function voiceName(lang, cloud) {
-  if (cloud) return 'Sarvam Bulbul (Indian female voice)'
-  return pickVoice(lang)?.name ?? 'Browser default'
+const title = word => word.charAt(0).toUpperCase() + word.slice(1)
+
+// Name of the voice that will speak `language` (a LANGUAGES entry), given /api/health capabilities.
+export function voiceName(language, caps = NONE) {
+  const providers = caps.voice?.providers ?? []
+  if (providers.includes('sarvam') && language.sarvam) return `${title(caps.voice.sarvam)} · Sarvam (Indian female voice)`
+  if (providers.includes('openai')) return `${title(caps.voice.openai)} · OpenAI`
+  return pickVoice(language.speech)?.name ?? 'Browser default'
 }
 
 export function stopSpeaking() {
@@ -49,7 +60,7 @@ export function stopSpeaking() {
   }
 }
 
-function browserSay(text, lang, token) {
+function browserSay(text, lang, token, pace = 1) {
   return new Promise(resolve => {
     if (!synth) return resolve('none')
     try {
@@ -57,7 +68,7 @@ function browserSay(text, lang, token) {
       utterance.lang = lang
       const voice = pickVoice(lang)
       if (voice) utterance.voice = voice
-      utterance.rate = 0.92
+      utterance.rate = 0.92 * pace
       utterance.pitch = 1.05
       utterance.onend = () => resolve('browser')
       utterance.onerror = () => resolve('browser')
@@ -69,40 +80,53 @@ function browserSay(text, lang, token) {
   })
 }
 
-async function cloudSay(text, lang, token) {
+async function cloudAudio(text, lang, pace) {
+  const key = `${lang}|${pace}|${text}`
+  if (audioCache.has(key)) return audioCache.get(key)
   const response = await fetch('/api/tts', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text: text.slice(0, 500), language: lang }),
+    body: JSON.stringify({ text: text.slice(0, 500), language: lang, pace }),
   })
   if (!response.ok) throw new Error('tts unavailable')
-  const { audio: base64 } = await response.json()
+  const { audio: base64, format = 'wav' } = await response.json()
+  const source = `data:audio/${format};base64,${base64}`
+  audioCache.set(key, source)
+  if (audioCache.size > AUDIO_CACHE_SIZE) audioCache.delete(audioCache.keys().next().value)
+  return source
+}
+
+async function cloudSay(text, lang, token, pace) {
+  const source = await cloudAudio(text, lang, pace)
   if (token !== playToken) return 'cancelled'
   return new Promise(resolve => {
-    audio = new Audio(`data:audio/wav;base64,${base64}`)
+    audio = new Audio(source)
     audio.onended = () => resolve('cloud')
     audio.onerror = () => resolve('cloud')
     audio.play().catch(() => resolve('blocked'))
   })
 }
 
-// Speaks text. `language` is a LANGUAGES entry. Resolves when playback ends.
-export async function say(text, language) {
+// Speaks text. `language` is a LANGUAGES entry; `pace` 0.8 is the slower speaking preference.
+// Resolves when playback ends.
+export async function say(text, language, { pace = 1 } = {}) {
   stopSpeaking()
   const token = playToken
-  const { sarvam } = await speechCapabilities()
+  const { voice } = await speechCapabilities()
   if (token !== playToken) return 'cancelled'
-  if (sarvam && language.sarvam) {
+  const providers = voice?.providers ?? []
+  if (providers.includes('openai') || (providers.includes('sarvam') && language.sarvam)) {
     try {
-      const result = await cloudSay(text, language.sarvam, token)
+      const result = await cloudSay(text, language.sarvam ?? language.speech, token, pace)
       if (result !== 'blocked') return result
     } catch {}
   }
-  return browserSay(text, language.speech, token)
+  return browserSay(text, language.speech, token, pace)
 }
 
-// Cloud listening: records until silence or the time limit, then transcribes with automatic language detection.
-export function cloudListen({ maxMs = 8000, onStart } = {}) {
+// Cloud listening: records until silence or the time limit, then transcribes. `language` is a
+// provider code hint such as 'ta-IN', or 'unknown' for automatic language detection.
+export function cloudListen({ maxMs = 8000, onStart, language = 'unknown' } = {}) {
   let stop
   const result = new Promise((resolve, reject) => {
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(stream => {
@@ -143,7 +167,7 @@ export function cloudListen({ maxMs = 8000, onStart } = {}) {
         if (!heard) return reject(Object.assign(new Error('no speech'), { code: 'no-speech' }))
         const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' })
         try {
-          const response = await fetch('/api/stt?language=unknown', { method: 'POST', headers: { 'content-type': blob.type }, body: blob })
+          const response = await fetch(`/api/stt?language=${encodeURIComponent(language)}`, { method: 'POST', headers: { 'content-type': blob.type }, body: blob })
           if (!response.ok) throw new Error('stt failed')
           resolve(await response.json())
         } catch (error) {
@@ -165,6 +189,21 @@ export async function translateToEnglish(text) {
   })
   if (!response.ok) throw new Error('translate unavailable')
   return (await response.json()).text
+}
+
+// Maps free-form speech to one router intent with OpenAI. Only ids, names and times of the
+// saved schedule are sent; the reply itself is still written by the deterministic router.
+export async function understand(text, meds) {
+  const response = await fetch('/api/understand', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      text: text.slice(0, 500),
+      meds: meds.map(({ id, name, generic, purpose, time }) => ({ id, name, generic, purpose, time })),
+    }),
+  })
+  if (!response.ok) throw new Error('understanding unavailable')
+  return response.json()
 }
 
 export { Recognition }

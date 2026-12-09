@@ -4,7 +4,7 @@ import { handle } from './server/speech.js'
 // Serves the same /api handlers in dev that Vercel serves in production.
 function speechApi(env) {
   const middleware = async (req, res, next) => {
-    const match = req.url?.match(/^\/api\/(health|tts|stt|translate)(?:\?|$)/)
+    const match = req.url?.match(/^\/api\/(health|tts|stt|translate|understand)(?:\?|$)/)
     if (!match) return next()
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
@@ -23,5 +23,6 @@ function speechApi(env) {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [speechApi({ ...process.env, ...loadEnv(mode, process.cwd(), '') })],
+  // DAWAI_OFFLINE=1 ignores provider keys, so tests never call paid APIs.
+  plugins: [speechApi(process.env.DAWAI_OFFLINE === '1' ? {} : { ...process.env, ...loadEnv(mode, process.cwd(), '') })],
 }))

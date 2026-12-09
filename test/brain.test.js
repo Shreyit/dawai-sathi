@@ -243,7 +243,7 @@ test('India time defines the dose occurrence and loaded data keeps valid prefere
   assert.equal(dayKey(new Date('2026-11-30T18:29:59Z')), '2026-11-30')
   assert.equal(dayKey(new Date('2026-11-30T18:30:00Z')), '2026-12-01')
   const state = applyAction(freshState(), 'taken', 'sugar', morning).state
-  state.prefs = { language: 'mr', audio: false, text: true }
+  state.prefs = { language: 'mr', audio: false, text: true, slow: true }
   assert.deepEqual(loadState({ getItem: () => JSON.stringify(state) }), state)
   assert.deepEqual(loadState({ getItem: () => '{' }), freshState())
   assert.deepEqual(loadState({ getItem() { throw new Error('Storage forbidden') } }), freshState())
@@ -350,4 +350,11 @@ test('contact replies, WhatsApp drafts, and UI keys are complete in all 14 langu
   }
   assert.equal(whatsappText('refill', 'en', vars), 'Namaste Sharma Medical, please send Metformin 500 mg, 10 tablets. Prescription by Dr. Mehta. — Asha')
   assert.equal(whatsappText('refill', 'en', { ...vars, count: undefined }), 'Namaste Sharma Medical, please send Metformin 500 mg. Prescription by Dr. Mehta. — Asha')
+})
+
+test('BP written in Indian scripts selects the BP tablet, not the active dose', () => {
+  for (const phrase of ['பிபி மாத்திரை எத்தனை இருக்கு', 'బీపీ మాత్ర ఎన్ని ఉన్నాయి', 'বিপি ওষুধ কটা বাকি']) {
+    const result = route(phrase, { activeId: 'sugar' })
+    assert.notEqual(result.medId, 'sugar', phrase)
+  }
 })

@@ -63,3 +63,42 @@ The production build and all 40 unit tests passed. A 390px Chromium check with i
 ## 2026-12-03 — Token-driven design system (pink and purple, light)
 
 Took the structure of the memorable.sh design-system document and kept a light theme with the user's pink and purple colours. Changes: Geist and Geist Mono fonts (Mukta for Devanagari), semantic tokens for type, a 4px spacing grid, radius, colour, elevation, and motion, 1px borders, small radii, one purple accent with pink as the secondary, and semantic success, warning, and danger colours. Every control has defined hover, focus-visible, active, disabled, loading, and error states. Loading uses a progress line instead of a spinner, and invalid fields get a danger ring. The 3D soundbox is now deep purple. The inspiration's 10–12px type scale was rejected for elderly users, so the minimum stays 14px. Codex wrote [Design system](design-system.md). Results: 52 of 52 browser checks and 40 of 40 unit tests pass.
+
+## 2026-12-05 — OpenAI understanding and voice tuning
+
+Added an optional OpenAI layer behind the same server proxy as Sarvam. `/api/understand` maps phrases the router can't place to one router intent and one saved medicine id. It uses structured output, `store: false`, and the model set in `OPENAI_MODEL` (default `gpt-5.6-luna`). The client checks the guess like a router match, so an unknown medicine becomes a clarify reply and a dose report opens Confirm taken. Sarvam translation remains the second fallback.
+
+Voice changes:
+- OpenAI `gpt-4o-mini-tts` speaks Urdu and Assamese, which Sarvam doesn't cover, and takes over if Sarvam fails. Its speaking style is set in plain language.
+- OpenAI transcription covers listening when no Sarvam key is set, with a medicine-name vocabulary prompt.
+- New `.env` settings: `VOICE_PROVIDER`, and Sarvam pace, pitch, and loudness, clamped on the server.
+- A **Speak more slowly** preference slows every voice to 80% and is saved with other preferences.
+- Recent cloud audio is cached in memory.
+
+The tests set `DAWAI_OFFLINE=1`, so they never use real keys.
+
+Also fixed a router bug: "BP" written in Tamil, Telugu, Kannada, Malayalam, Gujarati, Punjabi, Odia, Bengali, or Urdu script wasn't recognised, so stock and timing questions answered for the selected sugar tablet.
+
+Results: 51 of 51 unit tests (including 10 proxy tests with a stubbed `fetch`), 57 of 57 browser checks (5 new, covering mocked understanding, the clinical handoff, Confirm taken, rejection of an unknown medicine, and slow speech), the MCP test, and the build pass. The live OpenAI and Sarvam request formats aren't verified yet, because no key has been added.
+
+## 2026-12-09 — Live keys verified; health bots
+
+Verified both keys through the app's `/api` routes; the keys were never read directly. Findings and fixes:
+- Sarvam has retired `bulbul:v2`. Every Sarvam voice request failed and silently fell back to OpenAI. The proxy now upgrades v2 to `bulbul:v3` and picks voices per model; the default is `priya`. A fallback now reports which provider failed and why, in `fallbackFrom`.
+- Sarvam auto-detection transcribed a short Tamil sentence as Kannada. The app now sends the chosen language as a hint and keeps auto-detection only for English and Hinglish.
+- WAV uploads were named `.webm`; the file name now follows the content type.
+- `provider` can pin one voice or transcription provider, which the bots use.
+
+Added `npm run bots` (`test/bots.mjs`): six live bots (health, voice, ears, translator, brain, browser) with a JSON report in `test/bots/` (gitignored). First full run: 39 of 39 checks passed, including all safety checks. OpenAI `gpt-5.6-luna` matched 11 of 11 free-form intents across Hinglish, Tamil, Telugu, Kannada, and English. Offline suites: 53 of 53 unit tests, 57 of 57 browser checks, the MCP test, and the build pass.
+
+## 2026-12-09 — Repository bots
+
+Added the owner's four bots as GitHub Actions, plus a `ci` workflow for the offline suites:
+- **spider-noir** turns labelled issues into draft PRs with Claude Opus.
+- **gotham-sentinel** runs rule checks with no AI, then a Claude Sonnet review.
+- **nights-watch** runs the nightly live bots and tracks failing workflows as issues.
+- **ghost-protocol** prepares releases, deploys to Vercel after approval, and verifies the deployment.
+
+Every bot enforces the no-co-author rule: sentinel blocks such PRs, ghost-protocol refuses to release them, and spider-noir runs with attribution turned off. Verified locally: sentinel rules on clean history (pass with a test warning) and on a commit with a co-author line, an env file and a fake key (four blockers, exit 1). Release notes were also generated from the current history. The workflows themselves aren't verified until they run on GitHub.
+
+The owner decided not to connect a Claude account, so spider-noir and the Claude review job in gotham-sentinel were removed. gotham-sentinel keeps its rule checks; nights-watch, ghost-protocol and `ci` need no AI.
