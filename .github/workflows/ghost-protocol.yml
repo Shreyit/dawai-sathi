@@ -1,0 +1,138 @@
+# ghost-protocol — release operations.
+# Actions → ghost-protocol → Run workflow with a version (v0.2.0):
+#   1. prepare: release notes, co-author check, all test suites, and a Vercel production build.
+#   2. release: waits for approval on the "production" environment, then bumps package.json,
+#      tags, deploys to Vercel production, and publishes the GitHub release.
+#   3. verify: runs the live bots against the deployed site.
+# nights-watch opens an issue if any step fails.
+name: ghost-protocol
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, e.g. v0.2.0
+        required: true
+
+concurrency:
+  group: ghost-protocol
+
+permissions:
+  contents: read
+
+env:
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+jobs:
+  prepare:
+    name: deployment checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CHROME_PATH: /usr/bin/google-chrome
+      DAWAI_OFFLINE: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Release notes and co-author check
+        run: |
+          node .github/scripts/release-notes.mjs "${{ inputs.version }}" > release-notes.md
+          cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Unit tests
+        run: npm test
+      - name: MCP server test
+        run: npm run test:mcp
+      - name: Build
+        run: npm run build
+      - name: Browser tests
+        run: npm run test:e2e
+      - name: Vercel production build
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then echo "::error::Add VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID secrets."; exit 1; fi
+          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: release-notes
+          path: release-notes.md
+
+  release:
+    name: approved release
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    permissions:
+      contents: write
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v5
+        with:
+          name: release-notes
+      - name: Bump version and tag
+        run: |
+          git config user.name "ghost-protocol"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          npm version "${{ inputs.version }}" --no-git-tag-version
+          git commit -am "Release ${{ inputs.version }}"
+          git tag -a "${{ inputs.version }}" -m "Dawai Saathi ${{ inputs.version }}"
+          git push origin HEAD:main "${{ inputs.version }}"
+      - name: Deploy to Vercel production
+        id: deploy
+        run: |
+          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
+          url=$(npx --yes vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Deployed to $url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '\n\n**Deployed:** %s\n' "${{ steps.deploy.outputs.url }}" >> release-notes.md
+          gh release create "${{ inputs.version }}" --title "Dawai Saathi ${{ inputs.version }}" --notes-file release-notes.md --verify-tag
+
+  verify:
+    name: live bots on deployment
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CHROME_PATH: /usr/bin/google-chrome
+      # The public production domain (repository variable PRODUCTION_URL), since Vercel may protect
+      # the per-deployment URL; falls back to the deployment URL.
+      BOTS_URL: ${{ vars.PRODUCTION_URL || needs.release.outputs.url }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run live bots against the deployment
+        run: npm run bots
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: deployment-bots-report
+          path: test/bots/last-run.json
+          if-no-files-found: ignore

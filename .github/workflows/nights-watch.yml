@@ -1,0 +1,90 @@
+# nights-watch — CI monitoring.
+# Runs the live provider bots every night, watches ci and ghost-protocol runs on main, and keeps one
+# issue per failing workflow with links to the failing logs (see .github/scripts/nights-watch.mjs).
+name: nights-watch
+
+on:
+  schedule:
+    - cron: '30 20 * * *' # 02:00 IST
+  workflow_dispatch:
+  workflow_run:
+    workflows: [ci, ghost-protocol]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  live-bots:
+    name: live bots
+    if: github.event_name != 'workflow_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CHROME_PATH: /usr/bin/google-chrome
+      SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-5.6-luna' }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check provider secrets
+        run: |
+          if [ -z "$SARVAM_API_KEY" ] && [ -z "$OPENAI_API_KEY" ]; then
+            echo "::error::Add SARVAM_API_KEY and OPENAI_API_KEY as repository secrets to run the live bots."
+            exit 1
+          fi
+      - name: Run live bots
+        run: npm run bots
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: bots-report
+          path: test/bots/last-run.json
+          if-no-files-found: ignore
+
+  report-bots:
+    name: report live bots
+    needs: live-bots
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+      - name: Track result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WATCH_NAME: live bots
+          WATCH_CONCLUSION: ${{ needs.live-bots.result }}
+          WATCH_RUN_ID: ${{ github.run_id }}
+          WATCH_BRANCH: main
+          WATCH_DETAIL: 'The bots report is attached to the run as the `bots-report` artifact.'
+        run: node .github/scripts/nights-watch.mjs
+
+  watch-runs:
+    name: watch ${{ github.event.workflow_run.name }}
+    if: >-
+      github.event_name == 'workflow_run'
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.event != 'pull_request'
+      && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+      - name: Track result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WATCH_NAME: ${{ github.event.workflow_run.name }}
+          WATCH_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          WATCH_RUN_ID: ${{ github.event.workflow_run.id }}
+          WATCH_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: node .github/scripts/nights-watch.mjs
